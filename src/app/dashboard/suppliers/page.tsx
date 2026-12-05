@@ -115,7 +115,7 @@ export default function SuppliersPage() {
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     <Link 
-                      href={`/dashboard/suppliers/${s._id}`}
+                      href={`/dashboard/suppliers/view/?id=${s._id}`}
                       className={buttonClasses({ variant: "ghost", size: "icon", className: "text-ink-48" })}
                       title="View Details"
                       aria-label={`View ${s.name}`}
@@ -123,7 +123,7 @@ export default function SuppliersPage() {
                       <Eye aria-hidden="true" />
                     </Link>
                     <Link 
-                      href={`/dashboard/suppliers/${s._id}/edit`}
+                      href={`/dashboard/suppliers/edit/?id=${s._id}`}
                       className={buttonClasses({ variant: "ghost", size: "icon", className: "text-ink-48" })}
                       title="Edit Supplier"
                       aria-label={`Edit ${s.name}`}

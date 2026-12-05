@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter, useParams } from "next/navigation";
+import { Suspense, useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import axios from "axios";
@@ -22,9 +22,9 @@ import Swal from "@/lib/swal";
 
 type CustomerFormData = z.infer<typeof customerSchema>;
 
-export default function EditCustomerPage() {
+function EditCustomerPageInner() {
   const router = useRouter();
-  const { id } = useParams();
+  const id = useSearchParams().get("id") ?? "";
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -63,7 +63,7 @@ export default function EditCustomerPage() {
       await axios.put(`/api/customers/${id}`, data);
       await Swal.fire('Success', 'Customer updated successfully', 'success');
       router.refresh();
-      router.push(`/dashboard/customers/${id}`);
+      router.push(`/dashboard/customers/view/?id=${id}`);
     } catch (err: any) {
       const errorMsg = err.response?.data?.error || "Failed to update customer";
       setError(errorMsg);
@@ -86,7 +86,7 @@ export default function EditCustomerPage() {
       <PageHeader
         title="Edit Customer"
         description="Update customer profile details"
-        backHref={`/dashboard/customers/${id}`}
+        backHref={`/dashboard/customers/view/?id=${id}`}
       />
 
       {error && <Alert variant="destructive">{error}</Alert>}
@@ -192,7 +192,7 @@ export default function EditCustomerPage() {
         </Card>
 
         <div className="flex justify-end gap-3">
-          <Link href={`/dashboard/customers/${id}`} className={buttonClasses({ variant: "outline" })}>
+          <Link href={`/dashboard/customers/view/?id=${id}`} className={buttonClasses({ variant: "outline" })}>
             Cancel
           </Link>
           <Button type="submit" loading={isSubmitting}>
@@ -202,5 +202,13 @@ export default function EditCustomerPage() {
         </div>
       </form>
     </PageShell>
+  );
+}
+
+export default function EditCustomerPage() {
+  return (
+    <Suspense>
+      <EditCustomerPageInner />
+    </Suspense>
   );
 }

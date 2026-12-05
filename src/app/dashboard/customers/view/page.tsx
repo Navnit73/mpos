@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useParams } from "next/navigation";
+import { Suspense, useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import axios from "axios";
 import Link from "next/link";
 import { Edit, Calendar, CreditCard, ShoppingBag, Receipt } from "lucide-react";
@@ -17,8 +17,8 @@ import { Alert } from "@/components/ui/Alert";
 import { Spinner } from "@/components/ui/Spinner";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/Table";
 
-export default function CustomerProfilePage() {
-  const { id } = useParams();
+function CustomerProfilePageInner() {
+  const id = useSearchParams().get("id") ?? "";
   const { formatCurrency } = useCurrency();
   const [customer, setCustomer] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -84,7 +84,7 @@ export default function CustomerProfilePage() {
         backHref="/dashboard/customers"
         backLabel="Customers"
         actions={
-          <Link href={`/dashboard/customers/${customer._id}/edit`} className={buttonClasses({ variant: "outline" })}>
+          <Link href={`/dashboard/customers/edit/?id=${customer._id}`} className={buttonClasses({ variant: "outline" })}>
             <Edit aria-hidden="true" />
             Edit Profile
           </Link>
@@ -184,5 +184,13 @@ export default function CustomerProfilePage() {
         </Card>
       </div>
     </PageShell>
+  );
+}
+
+export default function CustomerProfilePage() {
+  return (
+    <Suspense>
+      <CustomerProfilePageInner />
+    </Suspense>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import axios from "axios";
 import Link from "next/link";
 import { ProductForm } from "@/components/products/ProductForm";
@@ -8,10 +8,10 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PageShell } from "@/components/ui/Page";
 import { Alert } from "@/components/ui/Alert";
 import { Spinner } from "@/components/ui/Spinner";
-import { useParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
-export default function EditProductPage() {
-  const { id } = useParams();
+function EditProductPageInner() {
+  const id = useSearchParams().get("id") ?? "";
   const [initialData, setInitialData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -59,5 +59,13 @@ export default function EditProductPage() {
 
       <ProductForm initialData={initialData} isEdit={true} />
     </PageShell>
+  );
+}
+
+export default function EditProductPage() {
+  return (
+    <Suspense>
+      <EditProductPageInner />
+    </Suspense>
   );
 }

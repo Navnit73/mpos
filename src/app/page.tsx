@@ -1,23 +1,25 @@
-import { auth } from "@/auth";
-import { redirect } from "next/navigation";
+"use client";
 
-export default async function Home() {
-  const session = await auth();
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { Spinner } from "@/components/ui/Spinner";
+import { useSession } from "@/lib/desktop-auth";
 
-  if (!session?.user) {
-    redirect("/auth/login");
-  }
+export default function Home() {
+  const { data, status } = useSession();
+  const router = useRouter();
 
-  const tenantStatus = (session.user as any)?.tenant_status;
-  const role = (session.user as any)?.role;
+  useEffect(() => {
+    if (status === "loading") return;
+    const u = data?.user;
+    router.replace(
+      !u ? "/auth/login/" : u.tenant_status !== "ACTIVE" ? "/onboarding/create-store/" : u.role === "CASHIER" ? "/pos/sell/" : "/dashboard/",
+    );
+  }, [data, status, router]);
 
-  if (tenantStatus && tenantStatus !== "ACTIVE") {
-    redirect("/onboarding/create-store");
-  }
-
-  if (role === "CASHIER") {
-    redirect("/pos/sell");
-  }
-
-  redirect("/dashboard");
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-background">
+      <Spinner />
+    </div>
+  );
 }

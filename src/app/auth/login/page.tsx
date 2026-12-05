@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import { signIn } from "@/lib/desktop-auth";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import axios from "axios";
+import { signIn, useSession } from "@/lib/desktop-auth";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -17,7 +18,7 @@ import { Label } from "@/components/ui/Label";
 
 type LoginForm = z.infer<typeof loginSchema>;
 
-// Matches the codes thrown by CustomAuthError in src/auth.ts.
+// Matches the `code` values returned by POST /api/auth/login.
 const LOGIN_ERROR_MESSAGES: Record<string, string> = {
   rate_limited: "Too many login attempts. Please wait a minute and try again.",
   missing_fields: "Email and password are required.",
@@ -26,6 +27,16 @@ const LOGIN_ERROR_MESSAGES: Record<string, string> = {
 
 export default function LoginPage() {
   const router = useRouter();
+  const { update } = useSession();
+
+  // First run: nobody has set up the owner account yet
+  useEffect(() => {
+    axios.get("/api/auth/status").then((res) => {
+      if (res.data?.setup_complete === false) {
+        router.replace("/auth/register/");
+      }
+    }).catch(() => {});
+  }, [router]);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -61,7 +72,8 @@ export default function LoginPage() {
         // Most failures are a mistyped password, so put the cursor back there
         setFocus("password", { shouldSelect: true });
       } else {
-        router.push("/dashboard"); // Middleware will handle redirecting to onboarding if necessary
+        await update(); // the route guard needs the fresh session before it can route to onboarding or the dashboard
+        router.push("/dashboard/");
         return; // keep the button disabled while navigating so it can't be submitted twice
       }
     } catch {
@@ -99,7 +111,7 @@ export default function LoginPage() {
         <div className="space-y-2">
           <div className="flex justify-between items-center gap-3">
             <Label htmlFor="login-password">Password</Label>
-            <Link href="/auth/forgot-password" className="text-caption text-primary hover:underline underline-offset-[3px]">Forgot password?</Link>
+            <Link href="/auth/forgot-password/" className="text-caption text-primary hover:underline underline-offset-[3px]">Forgot password?</Link>
           </div>
           <div className="relative">
             <Input
@@ -135,11 +147,6 @@ export default function LoginPage() {
         <Button loading={isLoading} type="submit" className="w-full min-h-11 text-body mt-2">
           {isLoading ? "Signing in…" : "Sign in"}
         </Button>
-
-        <p className="text-center text-caption text-ink-48 pt-4 border-t border-divider-soft">
-          New to Medishelf?{" "}
-          <Link href="/auth/register" className="text-primary font-semibold hover:underline underline-offset-[3px]">Create a store account</Link>
-        </p>
       </form>
     </SplitLayout>
   );

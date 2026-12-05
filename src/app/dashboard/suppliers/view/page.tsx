@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
+import { Suspense, useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import axios from "axios";
 import Link from "next/link";
 import { Edit, History } from "lucide-react";
@@ -11,8 +12,8 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Alert } from "@/components/ui/Alert";
 import { Spinner } from "@/components/ui/Spinner";
 
-export default function ViewSupplierPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+function ViewSupplierPageInner() {
+  const id = useSearchParams().get("id") ?? "";
   const [supplier, setSupplier] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -68,7 +69,7 @@ export default function ViewSupplierPage({ params }: { params: Promise<{ id: str
               Purchase History
             </Link>
             <Link
-              href={`/dashboard/suppliers/${id}/edit`}
+              href={`/dashboard/suppliers/edit/?id=${id}`}
               className={buttonClasses({ variant: "outline" })}
             >
               <Edit aria-hidden="true" />
@@ -100,5 +101,13 @@ export default function ViewSupplierPage({ params }: { params: Promise<{ id: str
         </CardContent>
       </Card>
     </PageShell>
+  );
+}
+
+export default function ViewSupplierPage() {
+  return (
+    <Suspense>
+      <ViewSupplierPageInner />
+    </Suspense>
   );
 }

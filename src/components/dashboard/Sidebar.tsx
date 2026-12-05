@@ -72,12 +72,6 @@ const navGroups = [
       { name: "Audit Logs", href: "/dashboard/audit-logs", icon: Activity },
     ]
   },
-  {
-    title: "Settings",
-    items: [
-      { name: "Report Settings", href: "/dashboard/settings/reports", icon: Settings2 },
-    ]
-  }
 ];
 
 import { hasPermissionSync } from "@/lib/rbac";
@@ -131,7 +125,7 @@ export function Sidebar({ session }: { session: Session | null }) {
     };
   }, [isMobileOpen]);
 
-  // Filter groups and items based on permissions (kept in sync with the route guards in auth.config.ts
+  // Filter groups and items based on permissions (kept in sync with the route guards in RouteGuard
   // and the API permission checks, so we never show a link that just bounces the user elsewhere)
   const filteredGroups = navGroups.map(group => {
     const items = group.items.filter(item => {
@@ -148,7 +142,6 @@ export function Sidebar({ session }: { session: Session | null }) {
         return hasPermissionSync(session, "REPORTS", "VIEW");
       }
       if (group.title === "Customers") return hasPermissionSync(session, "CUSTOMERS", "VIEW");
-      if (group.title === "Settings") return hasPermissionSync(session, "SETTINGS", "VIEW") || ["OWNER", "MANAGER"].includes((session?.user as any)?.role);
 
       return false;
     });

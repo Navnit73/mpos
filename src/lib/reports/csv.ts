@@ -1,5 +1,6 @@
 // Client-side CSV download shared by the report pages.
 import Papa from "papaparse";
+import { downloadBlob } from "@/lib/download";
 
 /**
  * Downloads rows as a CSV file. Text cells starting with = + - @ (or tab / CR) are prefixed with ' so
@@ -10,12 +11,5 @@ export function downloadCSV(rows: Record<string, unknown>[], filenameBase: strin
   const csv = Papa.unparse(rows, { escapeFormulae: true });
   // BOM so Excel reads UTF-8 (currency symbols, non-Latin product names) correctly
   const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.setAttribute("download", `${filenameBase}_${new Date().toISOString().split("T")[0]}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, `${filenameBase}_${new Date().toISOString().split("T")[0]}.csv`);
 }

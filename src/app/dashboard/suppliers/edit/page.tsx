@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import axios from "axios";
 import { Save } from "lucide-react";
@@ -14,9 +14,9 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Alert } from "@/components/ui/Alert";
 import { Spinner } from "@/components/ui/Spinner";
 
-export default function EditSupplierPage({ params }: { params: Promise<{ id: string }> }) {
+function EditSupplierPageInner() {
   const router = useRouter();
-  const { id } = use(params);
+  const id = useSearchParams().get("id") ?? "";
   
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -90,7 +90,7 @@ export default function EditSupplierPage({ params }: { params: Promise<{ id: str
       <PageHeader 
         title="Edit Supplier"
         description="Update supplier information."
-        backHref={`/dashboard/suppliers/${id}`}
+        backHref={`/dashboard/suppliers/view/?id=${id}`}
       />
 
       {error && <Alert variant="destructive">{error}</Alert>}
@@ -149,7 +149,7 @@ export default function EditSupplierPage({ params }: { params: Promise<{ id: str
         </Card>
 
         <div className="flex justify-end gap-3">
-          <Link href={`/dashboard/suppliers/${id}`} className={buttonClasses({ variant: "outline" })}>
+          <Link href={`/dashboard/suppliers/view/?id=${id}`} className={buttonClasses({ variant: "outline" })}>
             Cancel
           </Link>
           <Button type="submit" disabled={loadFailed} loading={isSubmitting}>
@@ -159,5 +159,13 @@ export default function EditSupplierPage({ params }: { params: Promise<{ id: str
         </div>
       </form>
     </PageShell>
+  );
+}
+
+export default function EditSupplierPage() {
+  return (
+    <Suspense>
+      <EditSupplierPageInner />
+    </Suspense>
   );
 }

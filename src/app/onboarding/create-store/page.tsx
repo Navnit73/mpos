@@ -41,9 +41,9 @@ export default function CreateStorePage() {
     try {
       await axios.post("/api/onboarding", data);
       // The session was issued before this store existed; re-read it so it carries the new tenant_id
-      // (otherwise the subscription step is rejected with 401).
+      // (otherwise the next step is rejected with 401).
       await update({});
-      router.push("/onboarding/business-details");
+      router.push("/onboarding/business-details/");
       return; // stay disabled while navigating
     } catch (err: any) {
       setError(err.response?.data?.error || "An unexpected error occurred");

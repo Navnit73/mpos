@@ -63,7 +63,7 @@ function PurchaseHistoryContent() {
       <PageHeader 
         title={supplier ? `${supplier.name} - Purchase History` : "All Purchase History"}
         description="View historical stock receipts and batches."
-        backHref={supplierId ? `/dashboard/suppliers/${supplierId}` : "/dashboard/suppliers"}
+        backHref={supplierId ? `/dashboard/suppliers/view/?id=${supplierId}` : "/dashboard/suppliers"}
       />
 
       {error && <Alert variant="destructive">{error}</Alert>}

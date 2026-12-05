@@ -5,7 +5,8 @@ import axios from "axios";
 import { X, Printer, FileText, ExternalLink, CheckCircle2, RefreshCw } from "lucide-react";
 import { useCurrency } from "@/context/CurrencyContext";
 import { lineAmount } from "@/lib/posMath";
-import { Button, buttonClasses } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
+import { openBlob } from "@/lib/download";
 import { Badge } from "@/components/ui/Badge";
 
 interface InvoiceReceiptModalProps {
@@ -18,6 +19,7 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
   const jsonUrl = `/api/pos/invoices/${saleId}`;
 
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
+  const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
   const [invoiceData, setInvoiceData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
@@ -49,7 +51,9 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
     axios.get(pdfUrl, { responseType: "blob", signal: controller.signal })
       .then((res) => {
         if (!isMounted) return;
-        createdBlobUrl = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+        const blob = new Blob([res.data], { type: "application/pdf" });
+        createdBlobUrl = URL.createObjectURL(blob);
+        setPdfBlob(blob);
         setPdfBlobUrl(createdBlobUrl);
       })
       .catch((err) => {
@@ -61,7 +65,8 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
       controller.abort();
       if (createdBlobUrl) {
         URL.revokeObjectURL(createdBlobUrl);
-        setPdfBlobUrl(null); // never print from a revoked URL
+        setPdfBlobUrl(null);
+        setPdfBlob(null); // never print from a revoked URL
       }
     };
   }, [saleId, pdfUrl, jsonUrl, attempt]);
@@ -132,15 +137,14 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
               <Printer aria-hidden="true" />
               Print Receipt <kbd className="text-fine-print opacity-80">P</kbd>
             </Button>
-            <a
-              href={pdfUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonClasses({ variant: "outline" })}
+            <Button
+              variant="outline"
+              disabled={!pdfBlob}
+              onClick={() => pdfBlob && openBlob(pdfBlob)}
             >
               <ExternalLink aria-hidden="true" />
               Open PDF
-            </a>
+            </Button>
             <Button
               variant="ghost"
               size="icon"

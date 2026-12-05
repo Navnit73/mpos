@@ -100,7 +100,7 @@ export default function ProductsPage() {
               {products.map((p) => (
                 <TableRow key={p._id}>
                   <TableCell>
-                    <Link href={`/dashboard/products/${p._id}`} className="font-semibold text-primary hover:underline">
+                    <Link href={`/dashboard/products/view/?id=${p._id}`} className="font-semibold text-primary hover:underline">
                       {p.name}
                     </Link>
                     {p.generic_name && <p className="text-fine-print text-ink-48">{p.generic_name}</p>}
@@ -136,7 +136,7 @@ export default function ProductsPage() {
                   <TableCell className="text-right">
                     <div className="inline-flex items-center gap-1">
                       <Link 
-                        href={`/dashboard/products/${p._id}`}
+                        href={`/dashboard/products/view/?id=${p._id}`}
                         className={buttonClasses({ variant: "ghost", size: "icon", className: "text-ink" })}
                         title="View Details"
                         aria-label="View Details"
@@ -144,7 +144,7 @@ export default function ProductsPage() {
                         <Eye aria-hidden="true" />
                       </Link>
                       <Link 
-                        href={`/dashboard/products/${p._id}/edit`}
+                        href={`/dashboard/products/edit/?id=${p._id}`}
                         className={buttonClasses({ variant: "ghost", size: "icon" })}
                         title="Edit Product"
                         aria-label="Edit Product"

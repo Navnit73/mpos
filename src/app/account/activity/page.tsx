@@ -250,7 +250,6 @@ export default function ActivityPage() {
             <option value="DELETE">Deletes</option>
             <option value="LOGIN">Auth / Logins</option>
             <option value="PASSWORD">Password Events</option>
-            <option value="SUBSCRIPTION">Subscription Events</option>
             <option value="ERROR">System Errors</option>
           </Select>
 
@@ -268,7 +267,6 @@ export default function ActivityPage() {
             <option value="USERS">Staff & Users</option>
             <option value="ROLES">Permissions & Roles</option>
             <option value="SETTINGS">Settings</option>
-            <option value="BILLING">Billing & Subscription</option>
             <option value="SECURITY">Security</option>
           </Select>
 

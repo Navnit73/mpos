@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import axios from "axios";
 import Link from "next/link";
 import { 
@@ -11,7 +11,7 @@ import {
   CheckCircle2, 
   XCircle,
 } from "lucide-react";
-import { useParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { buttonClasses } from "@/components/ui/Button";
 import { PageShell } from "@/components/ui/Page";
@@ -21,8 +21,8 @@ import { Alert } from "@/components/ui/Alert";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/utils";
 
-export default function ViewProductPage() {
-  const { id } = useParams();
+function ViewProductPageInner() {
+  const id = useSearchParams().get("id") ?? "";
   const [product, setProduct] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -77,7 +77,7 @@ export default function ViewProductPage() {
             <Link href={`/dashboard/inventory/add-stock?product_id=${id}`} className={buttonClasses({ variant: "outline" })}>
               <Plus aria-hidden="true" /> Receive Stock
             </Link>
-            <Link href={`/dashboard/products/${id}/edit`} className={buttonClasses()}>
+            <Link href={`/dashboard/products/edit/?id=${id}`} className={buttonClasses()}>
               <Edit aria-hidden="true" /> Edit Product
             </Link>
           </>
@@ -205,5 +205,13 @@ function SpecRow({
         {value}
       </dd>
     </div>
+  );
+}
+
+export default function ViewProductPage() {
+  return (
+    <Suspense>
+      <ViewProductPageInner />
+    </Suspense>
   );
 }

@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Alert } from "@/components/ui/Alert";
 import { PageShell, EmptyState } from "@/components/ui/Page";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/Table";
+import { downloadBlob } from "@/lib/download";
 import Papa from "papaparse";
 
 function safeFormatDate(dateVal: any, formatString = "MMM dd, yyyy hh:mm a"): string {
@@ -143,14 +144,7 @@ export default function StockHistoryPage() {
     // escapeFormulae neutralises cells like "=HYPERLINK(...)" coming from user-entered notes/names (CSV injection)
     const csv = Papa.unparse(csvData, { escapeFormulae: true });
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", `Stock_History_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, `Stock_History_${new Date().toISOString().split('T')[0]}.csv`);
   };
 
   // Red if stock reduced, Green if stock added (status tone on text only)

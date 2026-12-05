@@ -139,7 +139,7 @@ export default function LowStockAlertsPage() {
                   <TableRow key={item._id}>
                     <TableCell>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <Link href={`/dashboard/products/${item._id}`} className="font-semibold text-primary hover:underline">
+                        <Link href={`/dashboard/products/view/?id=${item._id}`} className="font-semibold text-primary hover:underline">
                           {item.name}
                         </Link>
                         {item.strength && <Badge variant="outline">{item.strength}</Badge>}

@@ -29,13 +29,9 @@ export const updateUserSchema = z.object({
   role_id: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid role selected").optional().or(z.literal("")),
 });
 
-export const forgotPasswordSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Please enter a valid email address"),
-});
-
 export const resetPasswordSchema = z.object({
   email: z.string().trim().toLowerCase().email("Please enter a valid email address"),
-  otp: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code"),
+  recovery_key: z.string().trim().min(1, "Recovery key is required"),
   password: z.string().min(8, "Password must be at least 8 characters long"),
 });
 
@@ -61,10 +57,6 @@ export const businessDetailsSchema = z.object({
     "Please select a supported currency"
   ),
   timezone: z.string().min(2, "Timezone is required"),
-});
-
-export const subscriptionSchema = z.object({
-  subscription_plan: z.string().min(1, "Please select a plan"),
 });
 
 // --- Product Validations ---
@@ -133,8 +125,6 @@ export interface User {
   job_title?: string;
   language_preference?: string;
   timezone?: string;
-  resetToken?: string;
-  resetTokenExpiry?: number;
   created_at: Date;
 }
 
@@ -144,7 +134,6 @@ export interface Tenant {
   country?: string;
   currency?: string;
   timezone?: string;
-  subscription_plan?: string;
   status: "PENDING" | "ACTIVE" | "SUSPENDED";
   created_at: Date;
 }

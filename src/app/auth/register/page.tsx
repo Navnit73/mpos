@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { signIn } from "@/lib/desktop-auth";
+import { signIn, useSession } from "@/lib/desktop-auth";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
 import { z } from "zod";
 import { registerSchema } from "@/lib/validations";
 import { SplitLayout } from "@/components/auth/SplitLayout";
@@ -14,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import axios from "axios";
+import { RecoveryKeyStep } from "@/components/auth/RecoveryKeyStep";
 
 type RegisterForm = z.infer<typeof registerSchema>;
 
@@ -21,6 +21,15 @@ export default function RegisterPage() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [recoveryKey, setRecoveryKey] = useState("");
+  const { update } = useSession();
+
+  // Setup is first-run only: once the owner exists, this page is closed
+  useEffect(() => {
+    axios.get("/api/auth/status").then((res) => {
+      if (res.data?.setup_complete) router.replace("/auth/login/");
+    }).catch(() => {});
+  }, [router]);
 
   const { register, handleSubmit, formState: { errors } } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema)
@@ -30,7 +39,7 @@ export default function RegisterPage() {
     setIsLoading(true);
     setError("");
     try {
-      await axios.post("/api/auth/register", data);
+      const created = await axios.post("/api/auth/register", data);
 
       // Sign straight in so the owner lands in onboarding instead of retyping credentials.
       const res = await signIn("credentials", {
@@ -38,16 +47,25 @@ export default function RegisterPage() {
         email: data.email,
         password: data.password,
       });
-      router.push(res?.error ? "/auth/login?registered=true" : "/onboarding/create-store");
-      return; // keep the button disabled while navigating so the account isn't submitted twice
+      if (res?.error) {
+        router.push("/auth/login/?registered=true");
+        return;
+      }
+      await update();
+      setRecoveryKey(created.data?.recovery_key ?? "");
+      return; // keep the button disabled so the account isn't submitted twice
     } catch (err: any) {
       setError(err.response?.data?.error || "An unexpected error occurred");
     }
     setIsLoading(false);
   };
 
+  if (recoveryKey) {
+    return <RecoveryKeyStep recoveryKey={recoveryKey} onContinue={() => router.push("/onboarding/create-store/")} />;
+  }
+
   return (
-    <SplitLayout title="Create an account" subtitle="Start managing your pharmacy efficiently.">
+    <SplitLayout title="Set up your account" subtitle="Create the owner account for this computer. Everything stays on this device.">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         {error && <Alert variant="destructive">{error}</Alert>}
 
@@ -88,13 +106,8 @@ export default function RegisterPage() {
         </div>
 
         <Button disabled={isLoading} type="submit" className="w-full mt-3">
-          {isLoading ? "Creating account..." : "Register"}
+          {isLoading ? "Creating account..." : "Create owner account"}
         </Button>
-
-        <p className="text-center text-caption text-ink-48 pt-2">
-          Already have an account?{" "}
-          <Link href="/auth/login" className="text-primary hover:underline underline-offset-[3px]">Sign in</Link>
-        </p>
       </form>
     </SplitLayout>
   );

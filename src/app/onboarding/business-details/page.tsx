@@ -15,12 +15,14 @@ import { Spinner } from "@/components/ui/Spinner";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { useCurrency } from "@/context/CurrencyContext";
 import { COUNTRIES, TIMEZONES } from "@/lib/regions";
+import { useSession } from "@/lib/desktop-auth";
 import axios from "axios";
 
 type FormValues = z.infer<typeof businessDetailsSchema>;
 
 export default function BusinessDetailsPage() {
   const router = useRouter();
+  const { update } = useSession();
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isFetchingInitial, setIsFetchingInitial] = useState(true);
@@ -76,7 +78,9 @@ export default function BusinessDetailsPage() {
       await axios.put("/api/onboarding", { step: "business-details", data });
       // Already saved on the tenant above; just update the in-app currency without a second write.
       setCurrency(data.currency, false);
-      router.push("/onboarding/subscription");
+      // This step activates the store; refresh the session so the route guard sees tenant_status ACTIVE.
+      await update({});
+      router.push("/dashboard/");
       return; // stay disabled while navigating
     } catch (err: any) {
       setError(err.response?.data?.error || "An unexpected error occurred");
@@ -144,7 +148,7 @@ export default function BusinessDetailsPage() {
           </div>
 
           <Button disabled={isLoading} loading={isLoading} type="submit" className="w-full mt-3">
-            {isLoading ? "Saving..." : "Continue to Subscription"}
+            {isLoading ? "Saving..." : "Finish setup"}
           </Button>
         </form>
       )}

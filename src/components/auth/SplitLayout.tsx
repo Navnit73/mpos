@@ -31,11 +31,6 @@ export function SplitLayout({ children, title, subtitle }: { children: React.Rea
             {children}
           </div>
         </main>
-
-        <p className="text-fine-print text-ink-48 text-center lg:text-left">
-          Need help?{" "}
-          <a href="mailto:support@medishelf.co" className="text-primary hover:underline underline-offset-[3px]">support@medishelf.co</a>
-        </p>
       </div>
 
       <aside className="hidden lg:flex lg:order-first bg-tile-1 text-on-dark flex-col justify-center px-16 xl:px-24 py-20">

@@ -143,7 +143,7 @@ export default function CustomersPage() {
                   </TableCell>
                   <TableCell className="text-right">
                     <Link
-                      href={`/dashboard/customers/${customer._id}`}
+                      href={`/dashboard/customers/view/?id=${customer._id}`}
                       aria-label={`View ${customer.name}`}
                       className={buttonClasses({ variant: "ghost", size: "icon", className: "text-ink-48" })}
                     >

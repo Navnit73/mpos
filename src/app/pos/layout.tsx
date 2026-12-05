@@ -1,21 +1,23 @@
+"use client";
+
 import Link from "next/link";
 import { Activity, ChevronLeft, LogOut } from "lucide-react";
 import { CurrencyDropdown } from "@/components/ui/CurrencyDropdown";
 import { NavLink } from "@/components/ui/NavLink";
-import { auth, signOut } from "@/auth";
+import { signOut, type Session } from "@/lib/desktop-auth";
+import { RouteGuard } from "@/components/auth/RouteGuard";
 
 // global-nav links: nav-link type (12px), white; the current tab reads in full white at 600
 const tabBase = "press h-11 flex items-center px-2 sm:px-3 text-nav-link";
 const tabActive = "text-on-dark font-semibold";
 const tabInactive = "text-on-dark/70";
 
-export default async function PosLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const session = await auth();
-  // Cashiers are bounced from /dashboard straight back to /pos/sell (auth.config.ts), so don't offer the link
+export default function PosLayout({ children }: { children: React.ReactNode }) {
+  return <RouteGuard>{(session) => <PosShell session={session}>{children}</PosShell>}</RouteGuard>;
+}
+
+function PosShell({ session, children }: { session: Session | null; children: React.ReactNode }) {
+  // Cashiers are bounced from /dashboard straight back to /pos/sell (RouteGuard), so don't offer the link
   const canOpenDashboard = (session?.user as any)?.role !== "CASHIER";
 
   return (
@@ -62,19 +64,17 @@ export default async function PosLayout({
             <span className="capitalize"> · {(session?.user as any)?.role?.toLowerCase() || "staff"}</span>
           </span>
 
-          <form action={async () => {
-            "use server";
-            await signOut();
-          }}>
+          <div>
             <button
-              type="submit"
+              type="button"
+              onClick={() => signOut()}
               className="press flex size-8 items-center justify-center rounded-full text-on-dark/80 cursor-pointer"
               title="Log out"
               aria-label="Log out"
             >
               <LogOut className="size-4" aria-hidden="true" />
             </button>
-          </form>
+          </div>
         </div>
       </header>
 

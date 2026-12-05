@@ -7,8 +7,7 @@ import {
   User, 
   Users, 
   ShieldCheck, 
-  CreditCard,
-  Receipt,
+  HardDrive,
   Lock,
   ActivitySquare,
   ChevronLeft,
@@ -26,17 +25,11 @@ const navGroups = [
     ]
   },
   {
-    title: "Billing",
-    items: [
-      { name: "Subscription", href: "/account/subscription", icon: CreditCard },
-      { name: "Billing History", href: "/account/billing", icon: Receipt },
-    ]
-  },
-  {
     title: "System",
     items: [
       { name: "Security", href: "/account/security", icon: Lock },
       { name: "Activity Logs", href: "/account/activity", icon: ActivitySquare },
+      { name: "Backup & Restore", href: "/account/backup", icon: HardDrive },
     ]
   }
 ];
@@ -55,10 +48,7 @@ export function AccountSidebar({ session }: { session: Session | null }) {
       if (item.name === "Profile" || item.name === "Security") return true;
       if (item.name === "Users & Staff") return hasPermissionSync(session, "USERS", "VIEW");
       if (item.name === "Permissions") return hasPermissionSync(session, "ROLES", "VIEW");
-      // Billing and Subscription require SETTINGS view permission (or OWNER role which is handled by hasPermissionSync)
-      if (item.name === "Subscription" || item.name === "Billing History") {
-        return hasPermissionSync(session, "SETTINGS", "VIEW");
-      }
+      if (item.name === "Backup & Restore") return session?.user?.role === "OWNER";
       // Same rule as /api/account/activity: SETTINGS:VIEW or AUDIT_LOGS:VIEW
       if (item.name === "Activity Logs") {
         return hasPermissionSync(session, "SETTINGS", "VIEW") || hasPermissionSync(session, "AUDIT_LOGS", "VIEW");

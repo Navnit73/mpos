@@ -7,7 +7,7 @@ import { Activity } from "lucide-react";
  */
 export function OnboardingStep({
   step,
-  total = 3,
+  total = 2,
   title,
   subtitle,
   children,

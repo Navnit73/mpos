@@ -1,20 +1,18 @@
-import { auth, signOut } from "@/auth";
+"use client";
+
 import { Activity, LogOut, Settings } from "lucide-react";
 import Link from "next/link";
-import type { Session } from "@/lib/desktop-auth";
+import { signOut, type Session } from "@/lib/desktop-auth";
 import { CurrencyDropdown } from "@/components/ui/CurrencyDropdown";
 
 /**
  * global-nav: 44px true-black bar, nav-link type (12px / 400 / -0.12px), white text.
- * Pass `session` from the layout (which already called auth()) to avoid decoding it twice per request.
  * `withMobileMenu` reserves the left slot for the Sidebar's drawer trigger below `lg`.
  */
-export async function Header({
-  session: sessionProp,
+export function Header({
+  session,
   withMobileMenu = false,
 }: { session?: Session | null; withMobileMenu?: boolean } = {}) {
-  const session = sessionProp === undefined ? await auth() : sessionProp;
-
   return (
     <header className="sticky top-0 z-40 h-11 bg-black text-on-dark print:hidden">
       <div className={`h-full flex items-center justify-between gap-4 px-4 sm:px-6 ${withMobileMenu ? "pl-14 lg:pl-6" : ""}`}>
@@ -39,19 +37,17 @@ export async function Header({
           >
             <Settings className="size-4" aria-hidden="true" />
           </Link>
-          <form action={async () => {
-            "use server";
-            await signOut();
-          }}>
+          <div>
             <button
-              type="submit"
+              type="button"
+              onClick={() => signOut()}
               className="press flex size-8 items-center justify-center rounded-full text-on-dark/80 cursor-pointer"
               title="Log out"
               aria-label="Log out"
             >
               <LogOut className="size-4" aria-hidden="true" />
             </button>
-          </form>
+          </div>
         </div>
       </div>
     </header>

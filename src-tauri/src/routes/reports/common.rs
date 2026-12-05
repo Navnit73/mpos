@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 use crate::api::*;
 use crate::util::round2;
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
 use rusqlite::{types::ToSql, Connection};
 use serde_json::{json, Value};
@@ -30,16 +30,14 @@ pub fn shift(d: NaiveDate, days: i64) -> NaiveDate {
     d + Duration::days(days)
 }
 
-fn month_start(d: NaiveDate) -> NaiveDate {
+pub fn month_start(d: NaiveDate) -> NaiveDate {
     d.with_day0(0).unwrap()
 }
 
-fn month_end(d: NaiveDate) -> NaiveDate {
-    let next = if d.month0() == 11 { NaiveDate::from_ymd_opt(d.year_ce().1 as i32 + 1, 1, 1) } else { NaiveDate::from_ymd_opt(d.year_ce().1 as i32, d.month() + 1, 1) };
+pub fn month_end(d: NaiveDate) -> NaiveDate {
+    let next = if d.month0() == 11 { NaiveDate::from_ymd_opt(d.year() + 1, 1, 1) } else { NaiveDate::from_ymd_opt(d.year(), d.month() + 1, 1) };
     next.unwrap() - Duration::days(1)
 }
-
-use chrono::Datelike;
 
 /// Store-local midnight of `d` as an ISO UTC string (same text format the database stores).
 pub fn local_midnight_iso(d: NaiveDate, tz: Tz) -> String {
