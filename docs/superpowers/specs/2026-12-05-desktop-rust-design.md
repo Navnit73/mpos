@@ -46,3 +46,12 @@ Crate choices (PDF, migrations), command naming, exact route-to-table schema, te
 
 ## Builder-check calls (mine, adjustable)
 Invoices/receipts keep current layout; currency/region settings stay local; app updates ship as new installers first, auto-updater later if wanted.
+
+## Builder-check answers (my calls, adjustable)
+- **Route inventory:** builder derives keep/cut from `src/app/api` using the cut list. Cut routes: account/billing, account/subscription*, auth/forgot-password, auth/reset-password, auth/register (replaced by first-run setup), webhooks/razorpay, settings/reports* scheduling parts. Nav items pointing at cut screens are removed; nothing else in the UI changes.
+- **Serialization contract:** the shim returns the exact JSON the current routes return. IDs are UUID strings emitted under the existing `_id` key. Money is stored as integer paise and converted to the decimal numbers the UI expects at the Rust serialization boundary (one place). GST %, quantity and discount % stay as REAL.
+- **Stock/GST math:** `src/lib/posMath.ts` and the route logic are the spec. Port exactly, including rounding, with golden-vector parity tests generated from the TS. Known bugs found are reported, not silently fixed. Batch selection, GST inclusive/exclusive and invoice numbering behave as in the current code.
+- **Upgrades:** migrations are forward-only; the app auto-copies the DB to a backups folder before any migration; DB lives in the OS app-data dir and the NSIS uninstaller keeps user data by default.
+
+## Open for the user
+Encryption at rest, session persistence across restarts, login lockout.
