@@ -11,5 +11,5 @@ export function downloadCSV(rows: Record<string, unknown>[], filenameBase: strin
   const csv = Papa.unparse(rows, { escapeFormulae: true });
   // BOM so Excel reads UTF-8 (currency symbols, non-Latin product names) correctly
   const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
-  downloadBlob(blob, `${filenameBase}_${new Date().toISOString().split("T")[0]}.csv`);
+  downloadBlob(blob, `${filenameBase}_${new Date().toISOString().split("T")[0]}.csv`).catch((err) => console.error("Could not save the file", err));
 }

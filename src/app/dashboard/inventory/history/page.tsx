@@ -144,7 +144,7 @@ export default function StockHistoryPage() {
     // escapeFormulae neutralises cells like "=HYPERLINK(...)" coming from user-entered notes/names (CSV injection)
     const csv = Papa.unparse(csvData, { escapeFormulae: true });
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    downloadBlob(blob, `Stock_History_${new Date().toISOString().split('T')[0]}.csv`);
+    downloadBlob(blob, `Stock_History_${new Date().toISOString().split('T')[0]}.csv`).catch((err) => console.error("Could not save the file", err));
   };
 
   // Red if stock reduced, Green if stock added (status tone on text only)
