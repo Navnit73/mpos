@@ -1,44 +1,19 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MediPOS (desktop)
 
-## Getting Started
+Offline-first pharmacy point of sale. Tauri v2 + Rust + encrypted SQLite (SQLCipher); Next.js UI served locally.
+No server, no internet needed. Each install keeps its own data.
 
-First, run the development server:
+- **Data:** `medipos.db` in the OS app-data folder (`~/Library/Application Support/com.medishelf.pos`, `%APPDATA%\com.medishelf.pos`). AES-256 encrypted; the key lives in the macOS Keychain / Windows Credential Manager (Linux: `db.key` file, 0600).
+- **Backups:** automatic daily + before every upgrade (`backups/`), plus passphrase-protected backup/restore and JSON export under *Account > Backup*. Keep the passphrase: it is the only way to restore on a new computer.
+- **Owner password reset:** use the recovery key shown at first-run setup.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Develop
 ```
+npm install
+npm run desktop:dev      # tauri dev
+cd src-tauri && cargo test
+```
+On macOS 27 with older Command Line Tools, build with `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-# possss
-
-## ⚠️ Security Notice
-
-A full security audit was performed on this codebase. **If you have previously hardcoded database URIs, API keys, or any secrets in this repository, those values remain visible in the Git history!**
-
-**ACTION REQUIRED:**
-You must immediately rotate (change/revoke) any passwords, MongoDB URIs, or external API keys that were ever committed to this repository. Do not use the old credentials, even if they have been moved to `.env`, because an attacker can simply look at the old commits.
+## Installers
+`npm run desktop:build` builds for the current OS. GitHub Actions (`Desktop installers`) builds Windows `.exe`/`.msi`, macOS `.dmg` (Apple Silicon + Intel) and Linux packages: run it manually or push a `v*` tag. Installers are unsigned, so Windows SmartScreen / macOS Gatekeeper will warn on first launch (macOS: right-click > Open).
