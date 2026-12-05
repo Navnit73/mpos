@@ -17,17 +17,34 @@ pub struct AppState {
 }
 
 #[derive(Serialize)]
-struct Binary {
+pub struct Binary {
     data_base64: String,
     content_type: String,
     filename: String,
 }
 
 #[derive(Serialize)]
-struct Envelope {
-    status: u16,
-    body: Value,
-    binary: Option<Binary>,
+pub struct Envelope {
+    pub status: u16,
+    pub body: Value,
+    pub binary: Option<Binary>,
+}
+
+/// Runs one API call against the database and shapes the reply for the frontend.
+pub fn call(db: &Mutex<rusqlite::Connection>, method: &str, path: &str, query: Option<HashMap<String, String>>, body: Option<Value>, token: Option<String>) -> Envelope {
+    let mut req = api::Req::new(method, path, body.unwrap_or(Value::Null));
+    req.query = query.unwrap_or_default();
+    match router::run(db, req, token) {
+        api::Resp::Json { status, body } => Envelope { status, body, binary: None },
+        api::Resp::Binary { bytes, content_type, filename } => {
+            use base64::Engine;
+            Envelope {
+                status: 200,
+                body: Value::Null,
+                binary: Some(Binary { data_base64: base64::engine::general_purpose::STANDARD.encode(bytes), content_type, filename }),
+            }
+        }
+    }
 }
 
 /// The single bridge between the frontend and the Rust backend (see src/lib/desktop-api.ts).
@@ -41,21 +58,7 @@ async fn api_call(
     token: Option<String>,
 ) -> Result<Envelope, String> {
     let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut req = api::Req::new(&method, &path, body.unwrap_or(Value::Null));
-        req.query = query.unwrap_or_default();
-        match router::run(&state.db, req, token) {
-            api::Resp::Json { status, body } => Envelope { status, body, binary: None },
-            api::Resp::Binary { bytes, content_type, filename } => {
-                use base64::Engine;
-                Envelope {
-                    status: 200,
-                    body: Value::Null,
-                    binary: Some(Binary { data_base64: base64::engine::general_purpose::STANDARD.encode(bytes), content_type, filename }),
-                }
-            }
-        }
-    })
+    tauri::async_runtime::spawn_blocking(move || call(&state.db, &method, &path, query, body, token))
     .await
     .map_err(|e| e.to_string())
 }

@@ -3,10 +3,20 @@ name = "medipos"
 version = "0.1.0"
 description = "MediPOS - offline-first pharmacy point of sale"
 edition = "2021"
+default-run = "medipos"
 
 [lib]
 name = "medipos_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# Dev/test only: an HTTP wrapper around the same router so the UI can be driven by a browser (Playwright).
+devserver = ["dep:tiny_http"]
+
+[[bin]]
+name = "devserver"
+path = "src/bin/devserver.rs"
+required-features = ["devserver"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -27,6 +37,7 @@ include_dir = "0.7"
 csv = "1"
 base64 = "0.22"
 regex = "1"
+tiny_http = { version = "0.12", optional = true }
 sha2 = "0.10"
 printpdf = { version = "0.7", default-features = false }
 

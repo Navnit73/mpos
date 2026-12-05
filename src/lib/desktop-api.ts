@@ -8,6 +8,18 @@ export const SESSION_EVENT = "mpos-session-changed";
 
 export const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+// Browser test harness only: the dev HTTP server in src-tauri (`--features devserver`).
+// Set NEXT_PUBLIC_DEV_BACKEND at build time, or localStorage.mpos_dev_backend at runtime. Never set in the shipped app.
+const nativeFetch: typeof fetch | undefined = typeof window !== "undefined" ? window.fetch.bind(window) : undefined;
+function devBackend(): string | null {
+  if (typeof window === "undefined" || isTauri()) return null;
+  try {
+    return window.localStorage.getItem("mpos_dev_backend") || process.env.NEXT_PUBLIC_DEV_BACKEND || null;
+  } catch {
+    return process.env.NEXT_PUBLIC_DEV_BACKEND || null;
+  }
+}
+
 export function getToken(): string | null {
   try {
     return typeof window === "undefined" ? null : window.localStorage.getItem(TOKEN_KEY);
@@ -34,19 +46,21 @@ export interface ApiEnvelope {
 }
 
 export async function apiCall(method: string, url: string, body?: unknown): Promise<ApiEnvelope> {
-  const { invoke } = await import("@tauri-apps/api/core");
   const u = new URL(url, "http://local");
   const path = u.pathname.replace(/\/+$/, "") || "/";
   const query: Record<string, string> = {};
   u.searchParams.forEach((v, k) => (query[k] = v));
   const token = getToken();
-  const env = await invoke<ApiEnvelope>("api_call", {
-    method: method.toUpperCase(),
-    path,
-    query,
-    body: body === undefined ? null : body,
-    token,
-  });
+  const payload = { method: method.toUpperCase(), path, query, body: body === undefined ? null : body, token };
+  const dev = devBackend();
+  let env: ApiEnvelope;
+  if (dev && nativeFetch) {
+    const r = await nativeFetch(`${dev}/api_call`, { method: "POST", body: JSON.stringify(payload) });
+    env = await r.json();
+  } else {
+    const { invoke } = await import("@tauri-apps/api/core");
+    env = await invoke<ApiEnvelope>("api_call", payload);
+  }
   // A stale token (password changed elsewhere, data restored): drop it so the UI falls back to the login page.
   if (env.status === 401 && token && !path.startsWith("/api/auth/")) setToken(null);
   return env;
@@ -88,7 +102,7 @@ let installed = false;
 
 /** Routes `/api/*` through the Rust backend; every other request keeps the browser's normal behaviour. */
 export function installDesktopApi() {
-  if (installed || typeof window === "undefined" || !isTauri()) return;
+  if (installed || typeof window === "undefined" || (!isTauri() && !devBackend())) return;
   installed = true;
 
   const originalFetch = window.fetch.bind(window);
