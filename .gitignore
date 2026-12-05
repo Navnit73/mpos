@@ -46,3 +46,8 @@ next-env.d.ts
 
 # contains live secrets - never commit
 .env.example
+
+# Tauri / Rust
+src-tauri/target/
+src-tauri/gen/
+/out/

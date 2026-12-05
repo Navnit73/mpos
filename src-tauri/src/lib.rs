@@ -1,0 +1,81 @@
+pub mod api;
+pub mod audit;
+pub mod auth;
+pub mod db;
+pub mod router;
+pub mod routes;
+pub mod util;
+
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use tauri::Manager;
+
+pub struct AppState {
+    pub db: Mutex<rusqlite::Connection>,
+}
+
+#[derive(Serialize)]
+struct Binary {
+    data_base64: String,
+    content_type: String,
+    filename: String,
+}
+
+#[derive(Serialize)]
+struct Envelope {
+    status: u16,
+    body: Value,
+    binary: Option<Binary>,
+}
+
+/// The single bridge between the frontend and the Rust backend (see src/lib/desktop-api.ts).
+#[tauri::command]
+async fn api_call(
+    state: tauri::State<'_, Arc<AppState>>,
+    method: String,
+    path: String,
+    query: Option<HashMap<String, String>>,
+    body: Option<Value>,
+    token: Option<String>,
+) -> Result<Envelope, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut req = api::Req::new(&method, &path, body.unwrap_or(Value::Null));
+        req.query = query.unwrap_or_default();
+        match router::run(&state.db, req, token) {
+            api::Resp::Json { status, body } => Envelope { status, body, binary: None },
+            api::Resp::Binary { bytes, content_type, filename } => {
+                use base64::Engine;
+                Envelope {
+                    status: 200,
+                    body: Value::Null,
+                    binary: Some(Binary { data_base64: base64::engine::general_purpose::STANDARD.encode(bytes), content_type, filename }),
+                }
+            }
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            util::set_data_dir(dir.clone());
+            let conn = db::open(&dir).map_err(|e| {
+                util::log_error("startup", &e);
+                e
+            })?;
+            app.manage(Arc::new(AppState { db: Mutex::new(conn) }));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![api_call])
+        .run(tauri::generate_context!())
+        .expect("error while running MediPOS");
+}
