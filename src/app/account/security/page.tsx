@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageShell, StatCard } from "@/components/ui/Page";
-import { signOut } from "next-auth/react";
+import { signOut } from "@/lib/desktop-auth";
 
 /** `color` is the meter fill; `textColor` tones the label (status tones are text-only). */
 function calculatePasswordStrength(pass: string): { score: number; label: string; color: string; textColor: string; width: string } {

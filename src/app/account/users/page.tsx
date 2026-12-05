@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import axios from "axios";
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/desktop-auth";
 import Swal, { destructiveSwalClasses } from "@/lib/swal";
 import { Users, Search, Trash2, Edit2, Shield, X, Eye, EyeOff, UserPlus } from "lucide-react";
 import { TableSkeleton } from "@/components/ui/TableSkeleton";

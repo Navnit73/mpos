@@ -11,7 +11,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/desktop-auth";
 import axios from "axios";
 
 type FormValues = z.infer<typeof createStoreSchema>;

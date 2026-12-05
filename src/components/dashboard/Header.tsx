@@ -1,7 +1,7 @@
 import { auth, signOut } from "@/auth";
 import { Activity, LogOut, Settings } from "lucide-react";
 import Link from "next/link";
-import type { Session } from "next-auth";
+import type { Session } from "@/lib/desktop-auth";
 import { CurrencyDropdown } from "@/components/ui/CurrencyDropdown";
 
 /**

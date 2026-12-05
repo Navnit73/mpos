@@ -1,4 +1,4 @@
-import { Session } from "next-auth";
+import { Session } from "@/lib/desktop-auth";
 import { Role, Permission } from "./validations";
 import { NextResponse } from "next/server";
 

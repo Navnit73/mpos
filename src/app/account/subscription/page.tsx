@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/desktop-auth";
 import axios from "axios";
 import Swal, { destructiveSwalClasses } from "@/lib/swal";
 import { CheckCircle2, Loader2, CalendarClock } from "lucide-react";

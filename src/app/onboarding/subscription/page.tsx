@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/desktop-auth";
 import { Check } from "lucide-react";
 import { OnboardingStep } from "../_components/OnboardingStep";
 import { Alert } from "@/components/ui/Alert";

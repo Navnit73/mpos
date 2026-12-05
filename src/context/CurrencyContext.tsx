@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useCallback, useMemo, useSyncExternalStore } from "react";
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/desktop-auth";
 import { getCurrencySymbol, CURRENCY_SYMBOLS, formatCurrencyAmount } from "@/lib/currency";
 
 export { getCurrencySymbol, CURRENCY_SYMBOLS, formatCurrencyAmount };

@@ -1,14 +1,12 @@
 import axios from 'axios';
+import { installDesktopApi } from './desktop-api';
+
+// Requests to /api/* are answered by the local Rust backend (see desktop-api.ts), never the network.
+installDesktopApi();
 
 export const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || '/api',
+  baseURL: '/api',
   headers: {
     'Content-Type': 'application/json',
   },
-});
-
-// Example request interceptor
-api.interceptors.request.use((config) => {
-  // You can add auth tokens here if needed
-  return config;
 });

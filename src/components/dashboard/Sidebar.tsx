@@ -81,7 +81,7 @@ const navGroups = [
 ];
 
 import { hasPermissionSync } from "@/lib/rbac";
-import { Session } from "next-auth";
+import { Session } from "@/lib/desktop-auth";
 
 export function Sidebar({ session }: { session: Session | null }) {
   const pathname = usePathname();

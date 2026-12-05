@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useCurrency } from "@/context/CurrencyContext";
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/desktop-auth";
 import { SUPPORTED_CURRENCIES, CurrencyInfo } from "@/lib/currency";
 import { ChevronDown, Search, Check, X, Coins } from "lucide-react";
 import clsx from "clsx";
