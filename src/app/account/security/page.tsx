@@ -84,7 +84,7 @@ export default function SecurityPage() {
       setSuccess("Password updated. For your security, all sessions are being signed out — please sign in again with your new password.");
       setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
       // A password change ends every existing session (including this one) on its next access check
-      setTimeout(() => signOut({ callbackUrl: "/auth/login" }), 2500);
+      setTimeout(() => signOut({ callbackUrl: "/auth/login/" }), 2500);
     } catch (err: any) {
       setError(err.message || "Failed to update password");
     } finally {
@@ -117,8 +117,8 @@ export default function SecurityPage() {
         <StatCard
           label="Password protection"
           icon={KeyRound}
-          value={<span className="text-tagline">Bcrypt Encrypted</span>}
-          hint="Salting & hashing with cost factor 12"
+          value={<span className="text-tagline">Argon2id Hashed</span>}
+          hint="Salted and hashed; never stored in plain text"
         />
         <StatCard
           label="Audit trail logging"
@@ -130,8 +130,8 @@ export default function SecurityPage() {
         <StatCard
           label="Session protection"
           icon={Zap}
-          value={<span className="text-tagline">JWT Authorized</span>}
-          hint="Secure HTTP-only session tokens"
+          value={<span className="text-tagline">Token Authorized</span>}
+          hint="Random session tokens kept in the encrypted local database"
         />
       </div>
 

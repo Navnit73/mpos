@@ -7,7 +7,7 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { batchSchema } from "@/lib/validations";
 import Link from "next/link";
-import { ArrowLeft, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageShell } from "@/components/ui/Page";
 import { Card } from "@/components/ui/Card";
@@ -132,13 +132,15 @@ export default function AddStockPage() {
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="col-span-1 md:col-span-2">
-            <Label>Product *</Label>
+            <Label htmlFor="stock-product">Product *</Label>
             <div className="mt-1.5">
               <Controller
                 name="product_id"
                 control={control}
                 render={({ field }) => (
                   <SearchableSelect
+                    id="stock-product"
+                    aria-invalid={!!errors.product_id}
                     options={products.map((p: any) => ({ label: `${p.name} ${p.strength ? `(${p.strength})` : ""}`, value: p._id }))}
                     value={field.value}
                     onChange={(val) => handleProductChange(val, field.onChange)}
@@ -152,8 +154,9 @@ export default function AddStockPage() {
           </div>
 
           <div>
-            <Label>Batch Number *</Label>
-            <Input 
+            <Label htmlFor="stock-batch">Batch Number *</Label>
+            <Input
+              id="stock-batch" 
               {...register("batch_number")}
               className="mt-1.5"
               placeholder="e.g. BATCH-001"
@@ -162,13 +165,14 @@ export default function AddStockPage() {
           </div>
 
           <div>
-            <Label>Supplier</Label>
+            <Label htmlFor="stock-supplier">Supplier</Label>
             <div className="mt-1.5">
               <Controller
                 name="supplier"
                 control={control}
                 render={({ field }) => (
                   <SearchableSelect
+                    id="stock-supplier"
                     options={suppliers.map((s: any) => ({ label: s.name, value: s._id }))}
                     value={field.value || ""}
                     onChange={field.onChange}
@@ -181,8 +185,9 @@ export default function AddStockPage() {
           </div>
 
           <div>
-            <Label>Quantity Received *</Label>
-            <Input 
+            <Label htmlFor="stock-qty">Quantity Received *</Label>
+            <Input
+              id="stock-qty" 
               type="number"
               step="any"
               {...register("qty_available")}
@@ -192,8 +197,9 @@ export default function AddStockPage() {
           </div>
 
           <div>
-            <Label>Expiry Date</Label>
-            <Input 
+            <Label htmlFor="stock-expiry">Expiry Date</Label>
+            <Input
+              id="stock-expiry" 
               type="date"
               min={todayStr}
               {...register("expiry_date")}
@@ -203,8 +209,9 @@ export default function AddStockPage() {
           </div>
 
           <div>
-            <Label>Cost Price</Label>
-            <Input 
+            <Label htmlFor="stock-cost">Cost Price</Label>
+            <Input
+              id="stock-cost" 
               type="number"
               step="0.01"
               min="0"
@@ -215,8 +222,9 @@ export default function AddStockPage() {
           </div>
 
           <div>
-            <Label>Selling Price *</Label>
-            <Input 
+            <Label htmlFor="stock-price">Selling Price *</Label>
+            <Input
+              id="stock-price" 
               type="number"
               step="0.01"
               min="0"

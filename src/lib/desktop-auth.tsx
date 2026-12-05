@@ -1,8 +1,8 @@
 "use client";
 // Local replacement for the parts of next-auth/react the app used (SessionProvider, useSession, signIn,
 // signOut). Sessions live in the encrypted local database; the token survives app restarts.
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { apiCall, getToken, installDesktopApi, setToken, SESSION_EVENT } from "./desktop-api";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { apiCall, getToken, installDesktopApi, setToken, SESSION_EVENT, TOKEN_KEY } from "./desktop-api";
 
 export interface SessionUser {
   id: string;
@@ -44,17 +44,30 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<Session | null>(null);
   const [status, setStatus] = useState<Status>("loading");
 
+  // Only the newest lookup may publish: a slow reply from before a login/logout must not overwrite the fresh state
+  const latest = useRef(0);
   const refresh = useCallback(async () => {
+    const id = ++latest.current;
     const s = await getSession();
-    setData(s);
-    setStatus(s ? "authenticated" : "unauthenticated");
+    if (id === latest.current) {
+      setData(s);
+      setStatus(s ? "authenticated" : "unauthenticated");
+    }
     return s;
   }, []);
 
   useEffect(() => {
     refresh();
+    // Another window signing in/out changes the stored token without firing our own event
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === TOKEN_KEY || e.key === null) refresh();
+    };
     window.addEventListener(SESSION_EVENT, refresh);
-    return () => window.removeEventListener(SESSION_EVENT, refresh);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(SESSION_EVENT, refresh);
+      window.removeEventListener("storage", onStorage);
+    };
   }, [refresh]);
 
   const value = useMemo(() => ({ data, status, update: async () => refresh() }), [data, status, refresh]);
@@ -88,8 +101,9 @@ export async function signIn(
 export async function signOut(opts: { callbackUrl?: string; redirect?: boolean } = {}) {
   try {
     await apiCall("POST", "/api/auth/logout");
-  } finally {
-    setToken(null);
+  } catch {
+    // the local session is dropped below either way
   }
+  setToken(null);
   if (opts.redirect !== false) window.location.assign(opts.callbackUrl ?? "/auth/login/");
 }

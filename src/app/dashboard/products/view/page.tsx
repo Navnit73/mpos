@@ -1,7 +1,6 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
-import axios from "axios";
+import { Suspense } from "react";
 import Link from "next/link";
 import { 
   Edit, 
@@ -20,26 +19,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Alert } from "@/components/ui/Alert";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/utils";
+import { useRecord } from "@/hooks/useRecord";
 
 function ViewProductPageInner() {
   const id = useSearchParams().get("id") ?? "";
-  const [product, setProduct] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    const fetchProduct = async () => {
-      try {
-        const res = await axios.get(`/api/products/${id}`);
-        setProduct(res.data);
-      } catch (err: any) {
-        setError(err.response?.data?.error || "Failed to fetch product details");
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    if (id) fetchProduct();
-  }, [id]);
+  const { data: product, error, isLoading } = useRecord<any>(id ? `/api/products/${id}` : null, "Failed to fetch product details");
 
   if (isLoading) {
     return (
@@ -74,7 +58,7 @@ function ViewProductPageInner() {
         backLabel="Products"
         actions={
           <>
-            <Link href={`/dashboard/inventory/add-stock?product_id=${id}`} className={buttonClasses({ variant: "outline" })}>
+            <Link href={`/dashboard/inventory/add-stock/?product_id=${id}`} className={buttonClasses({ variant: "outline" })}>
               <Plus aria-hidden="true" /> Receive Stock
             </Link>
             <Link href={`/dashboard/products/edit/?id=${id}`} className={buttonClasses()}>

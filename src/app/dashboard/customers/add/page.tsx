@@ -37,6 +37,7 @@ export default function AddCustomerPage() {
   });
 
   const onSubmit = async (data: CustomerFormData) => {
+    if (isSubmitting) return;
     setIsSubmitting(true);
     setError("");
     try {
@@ -44,7 +45,6 @@ export default function AddCustomerPage() {
       router.push("/dashboard/customers");
     } catch (err: any) {
       setError(err.response?.data?.error || "Failed to create customer");
-    } finally {
       setIsSubmitting(false);
     }
   };

@@ -42,10 +42,12 @@ pub fn month_end(d: NaiveDate) -> NaiveDate {
 /// Store-local midnight of `d` as an ISO UTC string (same text format the database stores).
 pub fn local_midnight_iso(d: NaiveDate, tz: Tz) -> String {
     let naive: NaiveDateTime = d.and_hms_opt(0, 0, 0).unwrap();
+    // A midnight skipped by a DST jump (e.g. America/Santiago) starts the day at the first real instant after the gap.
     let utc = tz
         .from_local_datetime(&naive)
         .earliest()
-        .or_else(|| tz.from_local_datetime(&naive).latest())
+        .or_else(|| tz.from_local_datetime(&(naive + Duration::hours(1))).earliest())
+        .or_else(|| tz.from_local_datetime(&(naive + Duration::hours(2))).earliest())
         .map(|t| t.with_timezone(&Utc))
         .unwrap_or_else(|| Utc.from_utc_datetime(&naive));
     utc.format(ISO).to_string()
@@ -282,7 +284,28 @@ pub struct Line {
 
 /// Lines ordered like the register: newest sale first, items in insertion order.
 pub fn load_lines(conn: &Connection, f: &SaleFilter) -> rusqlite::Result<Vec<Line>> {
+    let mut v = Vec::new();
+    each_line(conn, f, None, |l| v.push(l))?;
+    Ok(v)
+}
+
+/// Number of sold lines matching the filter (the register table's total).
+pub fn count_lines(conn: &Connection, f: &SaleFilter) -> rusqlite::Result<usize> {
     let (w, p) = f.clause();
+    let params: Vec<&dyn ToSql> = p.iter().map(|s| s as &dyn ToSql).collect();
+    let n: i64 = conn.query_row(
+        &format!("SELECT count(*) FROM sales s JOIN sale_items si ON si.sale_id = s._id WHERE {w}"),
+        rusqlite::params_from_iter(params),
+        |r| r.get(0),
+    )?;
+    Ok(n as usize)
+}
+
+/// Streams the lines of `load_lines` one at a time (no Vec of the whole range), optionally one
+/// `(limit, offset)` window of them, so a year of sales never has to sit in memory.
+pub fn each_line(conn: &Connection, f: &SaleFilter, window: Option<(usize, usize)>, mut cb: impl FnMut(Line)) -> rusqlite::Result<()> {
+    let (w, p) = f.clause();
+    let lim = window.map_or(String::new(), |(l, o)| format!(" LIMIT {l} OFFSET {o}"));
     let mut stmt = conn.prepare(&format!(
         "SELECT si._id, s.invoice_no, s.created_at, s.payment_method, s.discount, s.tax, s.total, s.subtotal,
                 si.product_id, p.name, p.generic_name, c.name, b.batch_number, si.qty, si.price, si.cost_price, si.discount
@@ -290,10 +313,11 @@ pub fn load_lines(conn: &Connection, f: &SaleFilter) -> rusqlite::Result<Vec<Lin
          LEFT JOIN products p ON p._id = si.product_id
          LEFT JOIN categories c ON c._id = p.category_id
          LEFT JOIN batches b ON b._id = si.batch_id
-         WHERE {w} ORDER BY s.created_at DESC, s._id DESC, si.rowid ASC"
+         WHERE {w} ORDER BY s.created_at DESC, s._id DESC, si.rowid ASC{lim}"
     ))?;
     let params: Vec<&dyn ToSql> = p.iter().map(|s| s as &dyn ToSql).collect();
-    let rows = stmt.query_map(rusqlite::params_from_iter(params), |r| {
+    let mut rows = stmt.query(rusqlite::params_from_iter(params))?;
+    while let Some(r) = rows.next()? {
         let (qty, price, cost, idisc): (f64, f64, f64, f64) = (r.get(13)?, r.get(14)?, r.get(15)?, r.get(16)?);
         let (sale_discount, subtotal): (f64, f64) = (r.get(4)?, r.get(7)?);
         let gross = price * qty;
@@ -301,7 +325,7 @@ pub fn load_lines(conn: &Connection, f: &SaleFilter) -> rusqlite::Result<Vec<Lin
         let factor = if subtotal > 0.0 { (1.0 - sale_discount / subtotal).max(0.0) } else { 1.0 };
         let net = amount * factor;
         let cogs = cost * qty;
-        Ok(Line {
+        cb(Line {
             item_id: r.get(0)?,
             invoice_no: r.get(1)?,
             created_at: r.get(2)?,
@@ -322,9 +346,9 @@ pub fn load_lines(conn: &Connection, f: &SaleFilter) -> rusqlite::Result<Vec<Lin
             net,
             cogs,
             profit: net - cogs,
-        })
-    })?;
-    rows.collect()
+        });
+    }
+    Ok(())
 }
 
 /// Sellable stock per product: in stock and not expired on `today`.

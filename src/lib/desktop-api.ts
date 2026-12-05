@@ -1,9 +1,9 @@
 // Bridge between the unchanged frontend (`fetch('/api/..')`, axios) and the Rust backend.
 // Every `/api/*` request becomes one Tauri command (`api_call`); the Rust router answers with the same
 // status codes and JSON bodies the old Next.js routes produced.
-import axios, { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from "axios";
+import axios, { AxiosError, CanceledError, type AxiosAdapter, type InternalAxiosRequestConfig } from "axios";
 
-const TOKEN_KEY = "mpos_session_token";
+export const TOKEN_KEY = "mpos_session_token";
 export const SESSION_EVENT = "mpos-session-changed";
 
 export const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -73,16 +73,22 @@ function binaryToBlob(b: NonNullable<ApiEnvelope["binary"]>): Blob {
   return new Blob([bytes], { type: b.content_type });
 }
 
+// Statuses whose Response must have a null body (the constructor throws otherwise)
+const NULL_BODY = new Set([101, 204, 205, 304]);
+
 function toResponse(env: ApiEnvelope): Response {
   if (env.binary) {
+    // Header values must be Latin-1 and quote-free or the Response constructor throws
+    const filename = env.binary.filename.replace(/[^\x20-\x7e]|"/g, "_");
     return new Response(binaryToBlob(env.binary), {
       status: env.status,
       headers: {
         "content-type": env.binary.content_type,
-        "content-disposition": `attachment; filename="${env.binary.filename}"`,
+        "content-disposition": `attachment; filename="${filename}"`,
       },
     });
   }
+  if (NULL_BODY.has(env.status)) return new Response(null, { status: env.status });
   return new Response(JSON.stringify(env.body ?? null), {
     status: env.status,
     headers: { "content-type": "application/json" },
@@ -90,6 +96,10 @@ function toResponse(env: ApiEnvelope): Response {
 }
 
 function parseBody(body: unknown): unknown {
+  // Form-style bodies have no JSON form; send their fields (files are not supported by the local API)
+  if (body instanceof URLSearchParams || (typeof FormData !== "undefined" && body instanceof FormData)) {
+    return Object.fromEntries(body.entries());
+  }
   if (typeof body !== "string") return body ?? undefined;
   try {
     return JSON.parse(body);
@@ -110,15 +120,36 @@ export function installDesktopApi() {
     const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const rel = raw.startsWith(window.location.origin) ? raw.slice(window.location.origin.length) : raw;
     if (!rel.startsWith("/api/") && rel !== "/api") return originalFetch(input, init);
-    const method = init?.method ?? (typeof input === "object" && "method" in input ? input.method : "GET");
-    return toResponse(await apiCall(method, rel, parseBody(init?.body)));
+    const isRequest = typeof Request !== "undefined" && input instanceof Request;
+    const method = init?.method ?? (isRequest ? input.method : "GET");
+    // fetch(new Request(url, { body })): the body lives on the Request, not in `init`
+    const body = init?.body !== undefined ? init.body : isRequest && input.body ? await input.clone().text() : undefined;
+    const signal = init?.signal ?? (isRequest ? input.signal : null);
+    if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+    let env: ApiEnvelope;
+    try {
+      env = await apiCall(method, rel, parseBody(body));
+    } catch (e) {
+      // Same failure shape as a dead network, so callers' `catch` paths behave
+      throw new TypeError(e instanceof Error ? e.message : String(e));
+    }
+    if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+    return toResponse(env);
   };
 
   const fallback = axios.getAdapter(axios.defaults.adapter);
   const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
     const full = axios.getUri(config);
     if (!full.startsWith("/api")) return fallback(config);
-    const env = await apiCall(config.method ?? "get", full, parseBody(config.data));
+    if (config.signal?.aborted) throw new CanceledError(undefined, config);
+    let env: ApiEnvelope;
+    try {
+      env = await apiCall(config.method ?? "get", full, parseBody(config.data));
+    } catch (e) {
+      throw new AxiosError(e instanceof Error ? e.message : String(e), AxiosError.ERR_NETWORK, config);
+    }
+    // The bridge can't abort an in-flight call, but a superseded request must still be reported as cancelled
+    if (config.signal?.aborted) throw new CanceledError(undefined, config);
     const wantsBinary = config.responseType === "blob" || config.responseType === "arraybuffer";
     const data = env.binary
       ? config.responseType === "arraybuffer"

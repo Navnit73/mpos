@@ -21,8 +21,9 @@ pub fn handle(conn: &mut Connection, req: &Req) -> Option<ApiResult> {
     }
 }
 
-fn supported_currency(c: &str) -> bool {
-    !c.is_empty() && (CURRENCIES.contains(&format!("code: \"{c}\"")) || CURRENCIES.contains(&format!("code: '{c}'")))
+/// `c` must be a bare 3-letter code: without this check, text like `INR", name: "x` would match inside the catalogue source.
+pub fn supported_currency(c: &str) -> bool {
+    c.len() == 3 && c.bytes().all(|b| b.is_ascii_uppercase()) && (CURRENCIES.contains(&format!("code: \"{c}\"")) || CURRENCIES.contains(&format!("code: '{c}'")))
 }
 
 fn tenant(conn: &Connection) -> rusqlite::Result<Value> {
@@ -91,7 +92,7 @@ fn profile_put(conn: &mut Connection, req: &Req) -> ApiResult {
             return Err(ApiError::new(403, "Forbidden: Only store owners can update business details"));
         }
         let mut issues = vec![];
-        let bn = t.get("business_name").and_then(|v| v.as_str()).unwrap_or("");
+        let bn = t.get("business_name").and_then(|v| v.as_str()).map(str::trim).unwrap_or("");
         if bn.chars().count() < 2 {
             issues.push("business_name: Business name is required".to_string());
         }

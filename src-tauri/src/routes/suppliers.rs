@@ -117,7 +117,7 @@ fn update(conn: &mut Connection, req: &Req, id: &str) -> ApiResult {
     })?;
     // Batches snapshot the supplier name: keep them linked on rename.
     if old_name != new_name {
-        tx.execute("UPDATE batches SET supplier = ?1 WHERE supplier = ?2 OR supplier = ?3", rusqlite::params![new_name, old_name, id])?;
+        tx.execute("UPDATE batches SET supplier = ?1, supplier_id = ?3 WHERE supplier = ?2 OR supplier = ?3 OR supplier_id = ?3", rusqlite::params![new_name, old_name, id])?;
     }
     tx.commit()?;
     let after = fetch(conn, &id)?;
@@ -131,7 +131,7 @@ fn delete(conn: &mut Connection, req: &Req, id: &str) -> ApiResult {
     let tx = conn.transaction()?;
     let before = fetch(&tx, &id)?.ok_or_else(|| ApiError::not_found("Supplier not found"))?;
     let name = before["name"].as_str().unwrap_or("");
-    if db::count(&tx, "SELECT count(*) FROM batches WHERE supplier = ? OR supplier = ?", &[&name, &id])? > 0 {
+    if db::count(&tx, "SELECT count(*) FROM batches WHERE supplier = ?1 OR supplier = ?2 OR supplier_id = ?2", &[&name, &id])? > 0 {
         return Err(ApiError::bad_request("Cannot delete supplier as it is linked to inventory batches."));
     }
     tx.execute("DELETE FROM suppliers WHERE _id = ?", [&id])?;
@@ -148,7 +148,7 @@ fn history(conn: &Connection, req: &Req, id: &str) -> ApiResult {
     let mut rows = db::query_all(
         conn,
         "SELECT b.*, p._id AS p_id, p.name AS p_name, p.strength AS p_strength
-         FROM (SELECT * FROM batches WHERE supplier = ?1 OR supplier = ?2 ORDER BY created_at DESC LIMIT 1000) b
+         FROM (SELECT * FROM batches WHERE supplier = ?1 OR supplier = ?2 OR supplier_id = ?1 ORDER BY created_at DESC LIMIT 1000) b
          LEFT JOIN products p ON p._id = b.product_id ORDER BY b.created_at DESC",
         &[&id, &name],
     )?;

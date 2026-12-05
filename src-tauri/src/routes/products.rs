@@ -105,6 +105,7 @@ fn parse_product(b: &Value) -> Result<Cols, Issues> {
     for k in OPT_STRINGS {
         match present(b, k) {
             None => cols.push((k, Sql::Null)),
+            Some(Value::String(s)) if s.chars().count() > 1000 => issues.push((k.to_string(), "Too big: expected string to have <=1000 characters".into())),
             Some(Value::String(s)) => cols.push((k, txt(Some(s.clone()).filter(|s| !s.is_empty())))),
             o => issues.push(not_str(k, o)),
         }
@@ -118,6 +119,8 @@ fn parse_product(b: &Value) -> Result<Cols, Issues> {
         Some(Value::String(s)) => {
             if s.is_empty() {
                 issues.push(("unit_of_measure".into(), "Unit of Measure is required".into()));
+            } else if s.chars().count() > 100 {
+                issues.push(("unit_of_measure".into(), "Too big: expected string to have <=100 characters".into()));
             }
             cols.push(("unit_of_measure", Sql::Text(s.clone())));
         }

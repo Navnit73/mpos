@@ -29,7 +29,6 @@ fn dashboard(conn: &Connection, req: &Req) -> ApiResult {
     let range = resolve_range(req, tz, "today", 367, today)?;
     let today_s = ds(today);
 
-    let lines = load_lines(conn, &SaleFilter { start: &range.start, end: &range.end, ..Default::default() })?;
     let sales = load_sales(conn, &SaleFilter { start: &range.start, end: &range.end, ..Default::default() })?;
 
     let mut trend: HashMap<String, (f64, f64)> = HashMap::new();
@@ -47,16 +46,16 @@ fn dashboard(conn: &Connection, req: &Req) -> ApiResult {
     let mut prods: Groups<(f64, f64)> = Groups::new();
     let mut cats: Groups<f64> = Groups::new();
     let mut names: HashMap<String, Option<String>> = HashMap::new();
-    for l in &lines {
+    each_line(conn, &SaleFilter { start: &range.start, end: &range.end, ..Default::default() }, None, |l| {
         if let Some(t) = local(&l.created_at, tz) {
             trend.entry(ds(t.date_naive())).or_default().1 += l.profit;
         }
         let p = prods.entry(&l.product_id);
         p.0 += l.qty;
         p.1 += l.net;
-        names.entry(l.product_id.clone()).or_insert_with(|| l.product_name.clone());
         *cats.entry(l.category.as_deref().unwrap_or("General Health")) += l.net;
-    }
+        names.entry(l.product_id).or_insert(l.product_name);
+    })?;
     let chart_data: Vec<_> = each_day(range.from, range.to)
         .into_iter()
         .map(|d| {
@@ -74,8 +73,8 @@ fn dashboard(conn: &Connection, req: &Req) -> ApiResult {
     let (t0, t1) = (local_midnight_iso(today, tz), local_midnight_iso(shift(today, 1), tz));
     let today_sales: f64 = conn.query_row("SELECT COALESCE(SUM(total),0) FROM sales WHERE created_at >= ?1 AND created_at < ?2", [&t0, &t1], |r| r.get(0))?;
     let (m0, m1) = (local_midnight_iso(month_start(today), tz), local_midnight_iso(shift(month_end(today), 1), tz));
-    let month_lines = load_lines(conn, &SaleFilter { start: &m0, end: &m1, ..Default::default() })?;
-    let monthly_profit: f64 = month_lines.iter().map(|l| l.profit).sum();
+    let mut monthly_profit = 0.0;
+    each_line(conn, &SaleFilter { start: &m0, end: &m1, ..Default::default() }, None, |l| monthly_profit += l.profit)?;
 
     let plus30 = ds(shift(today, 30));
     let expiring: i64 = conn.query_row(

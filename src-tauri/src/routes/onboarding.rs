@@ -5,8 +5,6 @@ use crate::{audit, db, util};
 use rusqlite::{params, Connection};
 use serde_json::json;
 
-const CURRENCIES: &str = include_str!("../../../src/lib/currency.ts");
-
 pub fn handle(conn: &mut Connection, req: &Req) -> Option<ApiResult> {
     let segs = req.segs();
     if segs != ["onboarding"] {
@@ -55,13 +53,17 @@ fn put(conn: &Connection, req: &Req) -> ApiResult {
     if timezone.chars().count() < 2 || timezone.parse::<chrono_tz::Tz>().is_err() {
         return Err(ApiError::validation("timezone: Timezone is required"));
     }
-    if currency.is_empty() || !CURRENCIES.contains(&format!("code: \"{currency}\"")) && !CURRENCIES.contains(&format!("code: '{currency}'")) {
+    if !super::account::supported_currency(&currency) {
         return Err(ApiError::validation("currency: Please select a supported currency"));
     }
-    conn.execute(
-        "UPDATE store SET country=?, currency=?, timezone=?, status='ACTIVE', updated_at=? WHERE id='local'",
+    // Step 1 (store name) must have happened: an ACTIVE store always has a name.
+    let n = conn.execute(
+        "UPDATE store SET country=?, currency=?, timezone=?, status='ACTIVE', updated_at=? WHERE id='local' AND business_name IS NOT NULL AND business_name <> ''",
         params![country, currency, timezone, util::now_iso()],
     )?;
+    if n == 0 {
+        return Err(ApiError::bad_request("Enter your store name first"));
+    }
     audit::log(conn, req, "BUSINESS_DETAILS_UPDATED", "ONBOARDING", None, Some(d));
     ok(json!({ "message": "Store updated successfully" }))
 }

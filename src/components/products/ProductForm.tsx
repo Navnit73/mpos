@@ -19,6 +19,30 @@ import * as z from "zod";
 
 type ProductFormType = z.infer<typeof productSchema>;
 
+type Opt = string | [value: string, label: string];
+const SCHEDULE_CLASS_OPTIONS: Opt[] = ["Schedule H", "Schedule H1", "Schedule X", "Schedule II", "Schedule III", "Schedule IV", "Schedule V"];
+const DOSAGE_FORM_OPTIONS: Opt[] = ["Tablet", "Capsule", "Syrup", "Injection", "Ointment", "Drops", "Inhaler", "Other"];
+const ROUTE_OF_ADMINISTRATION_OPTIONS: Opt[] = ["Oral", ["Intravenous", "Intravenous (IV)"], ["Intramuscular", "Intramuscular (IM)"], "Topical", "Ophthalmic", "Otic", "Subcutaneous"];
+const STORAGE_CONDITIONS_OPTIONS: Opt[] = ["Refrigerated (2-8°C)", "Frozen", "Protect from Light"];
+const PREGNANCY_CATEGORY_OPTIONS: Opt[] = ["Category A", "Category B", "Category C", "Category D", "Category X"];
+const UNIT_OF_MEASURE_OPTIONS: Opt[] = ["Tablet", "Capsule", ["ml", "Milliliter (ml)"], ["gm", "Gram (gm)"], "Vial", "Ampoule", "Piece"];
+const PACKAGE_TYPE_OPTIONS: Opt[] = ["Strip", "Blister Pack", "Bottle", "Box", "Tube"];
+
+/**
+ * Options for a select. A stored value outside the list (e.g. from a bulk upload) is kept as an extra option, so
+ * opening the form doesn't blank it and saving doesn't wipe or reject it.
+ */
+function Options({ list, empty, current }: { list: Opt[]; empty: string; current?: string }) {
+  const norm = list.map((o) => (typeof o === "string" ? [o, o] : o));
+  return (
+    <>
+      <option value="">{empty}</option>
+      {current && !norm.some(([v]) => v === current) && <option value={current}>{current}</option>}
+      {norm.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </>
+  );
+}
+
 interface ProductFormProps {
   initialData?: ProductFormType & { _id?: string };
   isEdit?: boolean;
@@ -41,6 +65,22 @@ function normalizeInitialData(data?: ProductFormProps["initialData"]) {
   if (normalized.tax_rate === "") normalized.tax_rate = 0;
   if (!normalized.status) normalized.status = "ACTIVE";
   return normalized as ProductFormType & { _id?: string };
+}
+
+const NOT_A_CHANGE = new Set(["_id", "created_at", "updated_at"]);
+
+/** Audit rows carry the product before/after, so the changed fields are derived from them. */
+function changedFields(log: any): Record<string, { old: unknown; new: unknown }> {
+  if (log.details?.changes) return log.details.changes;
+  const { before, after } = log;
+  if (!before || !after) return {};
+  const out: Record<string, { old: unknown; new: unknown }> = {};
+  for (const k of Object.keys(after)) {
+    const o = before[k] ?? "";
+    const n = after[k] ?? "";
+    if (!NOT_A_CHANGE.has(k) && o !== n) out[k] = { old: before[k], new: after[k] };
+  }
+  return out;
 }
 
 export function ProductForm({ initialData: rawInitialData, isEdit }: ProductFormProps) {
@@ -167,14 +207,7 @@ export function ProductForm({ initialData: rawInitialData, isEdit }: ProductForm
         <FormSection title="Regulatory & Compliance">
           <Field id="schedule_class" label="Schedule Class">
             <Select id="schedule_class" {...register("schedule_class")}>
-              <option value="">Non-scheduled</option>
-              <option value="Schedule H">Schedule H</option>
-              <option value="Schedule H1">Schedule H1</option>
-              <option value="Schedule X">Schedule X</option>
-              <option value="Schedule II">Schedule II</option>
-              <option value="Schedule III">Schedule III</option>
-              <option value="Schedule IV">Schedule IV</option>
-              <option value="Schedule V">Schedule V</option>
+              <Options list={SCHEDULE_CLASS_OPTIONS} empty="Non-scheduled" current={initialData?.schedule_class} />
             </Select>
           </Field>
           <Field id="hsn_code" label="HSN / Tax Code">
@@ -193,28 +226,13 @@ export function ProductForm({ initialData: rawInitialData, isEdit }: ProductForm
 
           <Field id="dosage_form" label="Dosage Form">
             <Select id="dosage_form" {...register("dosage_form")}>
-              <option value="">Select Form...</option>
-              <option value="Tablet">Tablet</option>
-              <option value="Capsule">Capsule</option>
-              <option value="Syrup">Syrup</option>
-              <option value="Injection">Injection</option>
-              <option value="Ointment">Ointment</option>
-              <option value="Drops">Drops</option>
-              <option value="Inhaler">Inhaler</option>
-              <option value="Other">Other</option>
+              <Options list={DOSAGE_FORM_OPTIONS} empty="Select Form..." current={initialData?.dosage_form} />
             </Select>
           </Field>
           
           <Field id="route_of_administration" label="Route of Admin">
             <Select id="route_of_administration" {...register("route_of_administration")}>
-              <option value="">Select Route...</option>
-              <option value="Oral">Oral</option>
-              <option value="Intravenous">Intravenous (IV)</option>
-              <option value="Intramuscular">Intramuscular (IM)</option>
-              <option value="Topical">Topical</option>
-              <option value="Ophthalmic">Ophthalmic</option>
-              <option value="Otic">Otic</option>
-              <option value="Subcutaneous">Subcutaneous</option>
+              <Options list={ROUTE_OF_ADMINISTRATION_OPTIONS} empty="Select Route..." current={initialData?.route_of_administration} />
             </Select>
           </Field>
 
@@ -224,21 +242,13 @@ export function ProductForm({ initialData: rawInitialData, isEdit }: ProductForm
 
           <Field id="storage_conditions" label="Storage Conditions">
             <Select id="storage_conditions" {...register("storage_conditions")}>
-              <option value="">Room Temperature</option>
-              <option value="Refrigerated (2-8°C)">Refrigerated (2-8°C)</option>
-              <option value="Frozen">Frozen</option>
-              <option value="Protect from Light">Protect from Light</option>
+              <Options list={STORAGE_CONDITIONS_OPTIONS} empty="Room Temperature" current={initialData?.storage_conditions} />
             </Select>
           </Field>
           
           <Field id="pregnancy_category" label="Pregnancy Category">
             <Select id="pregnancy_category" {...register("pregnancy_category")}>
-              <option value="">Unknown / N/A</option>
-              <option value="Category A">Category A</option>
-              <option value="Category B">Category B</option>
-              <option value="Category C">Category C</option>
-              <option value="Category D">Category D</option>
-              <option value="Category X">Category X</option>
+              <Options list={PREGNANCY_CATEGORY_OPTIONS} empty="Unknown / N/A" current={initialData?.pregnancy_category} />
             </Select>
           </Field>
 
@@ -259,25 +269,13 @@ export function ProductForm({ initialData: rawInitialData, isEdit }: ProductForm
         <FormSection title="Packaging & Dispensing">
           <Field id="unit_of_measure" label="Unit of Measure (UOM) *" error={errors.unit_of_measure?.message}>
             <Select id="unit_of_measure" {...register("unit_of_measure")} aria-invalid={!!errors.unit_of_measure}>
-              <option value="">Select Base Unit...</option>
-              <option value="Tablet">Tablet</option>
-              <option value="Capsule">Capsule</option>
-              <option value="ml">Milliliter (ml)</option>
-              <option value="gm">Gram (gm)</option>
-              <option value="Vial">Vial</option>
-              <option value="Ampoule">Ampoule</option>
-              <option value="Piece">Piece</option>
+              <Options list={UNIT_OF_MEASURE_OPTIONS} empty="Select Base Unit..." current={initialData?.unit_of_measure} />
             </Select>
           </Field>
 
           <Field id="package_type" label="Package Type">
             <Select id="package_type" {...register("package_type")}>
-              <option value="">Select Type...</option>
-              <option value="Strip">Strip</option>
-              <option value="Blister Pack">Blister Pack</option>
-              <option value="Bottle">Bottle</option>
-              <option value="Box">Box</option>
-              <option value="Tube">Tube</option>
+              <Options list={PACKAGE_TYPE_OPTIONS} empty="Select Type..." current={initialData?.package_type} />
             </Select>
           </Field>
 
@@ -367,7 +365,7 @@ export function ProductForm({ initialData: rawInitialData, isEdit }: ProductForm
           <CardContent>
             <ul className="divide-y divide-divider-soft">
               {editLogs.map((log, index) => {
-                const changes = log.details?.changes || {};
+                const changes = changedFields(log);
                 const hasChanges = Object.keys(changes).length > 0;
                 const actionLabel = log.action ? log.action.replace(/_/g, " ") : "Product Edited";
 

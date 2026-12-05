@@ -32,6 +32,7 @@ function safeFormatDate(dateVal: any, formatString: string): string {
 
 function parseUserAgent(uaString?: string): string {
   if (!uaString || uaString === "System") return "System Process";
+  if (uaString.startsWith("MediPOS")) return uaString;
   const str = uaString.toLowerCase();
   
   let browser = "Browser";
@@ -192,7 +193,7 @@ export default function AuditLogsPage() {
             <option value="DELETE">Deletes</option>
             <option value="LOGIN">Logins</option>
             <option value="PROFILE">Profile</option>
-            <option value="POS">POS Sales</option>
+            <option value="SALE">POS Sales</option>
           </Select>
 
           <Select 
@@ -208,6 +209,12 @@ export default function AuditLogsPage() {
             <option value="POS">Point of Sale</option>
             <option value="SUPPLIERS">Suppliers</option>
             <option value="USERS">Staff & Users</option>
+            <option value="ROLES">Roles</option>
+            <option value="CUSTOMERS">Customers</option>
+            <option value="BACKUP">Backup</option>
+            <option value="SECURITY">Security</option>
+            <option value="ACCOUNT">Account</option>
+            <option value="ONBOARDING">Store setup</option>
           </Select>
 
           {hasActiveFilters && (
@@ -410,7 +417,7 @@ export default function AuditLogsPage() {
                     <h4 className="text-body font-semibold text-ink mb-3 flex items-center gap-2">
                       <Key className="size-4 text-ink-48" aria-hidden="true" /> Identifiers & Scope
                     </h4>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-lg bg-parchment">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-lg bg-parchment">
                       <div>
                         <span className="text-fine-print text-ink-48 block mb-1">Log Entry ID</span>
                         <span className="font-mono text-caption font-semibold text-ink break-all">{selectedLog._id}</span>
@@ -418,10 +425,6 @@ export default function AuditLogsPage() {
                       <div>
                         <span className="text-fine-print text-ink-48 block mb-1">User ID</span>
                         <span className="font-mono text-caption font-semibold text-ink break-all">{selectedLog.user_id || "N/A"}</span>
-                      </div>
-                      <div>
-                        <span className="text-fine-print text-ink-48 block mb-1">Tenant ID</span>
-                        <span className="font-mono text-caption font-semibold text-ink break-all">{selectedLog.tenant_id || "N/A"}</span>
                       </div>
                     </div>
                   </section>

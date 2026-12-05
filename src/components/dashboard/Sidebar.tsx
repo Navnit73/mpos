@@ -74,7 +74,7 @@ const navGroups = [
   },
 ];
 
-import { hasPermissionSync } from "@/lib/rbac";
+import { canUsePos, hasPermissionSync } from "@/lib/rbac";
 import { Session } from "@/lib/desktop-auth";
 
 export function Sidebar({ session }: { session: Session | null }) {
@@ -130,7 +130,7 @@ export function Sidebar({ session }: { session: Session | null }) {
   const filteredGroups = navGroups.map(group => {
     const items = group.items.filter(item => {
       if (item.name === "Overview") return hasPermissionSync(session, "REPORTS", "VIEW");
-      if (item.name === "Launch POS") return hasPermissionSync(session, "SALES", "CREATE") || hasPermissionSync(session, "SALES", "VIEW");
+      if (item.name === "Launch POS") return canUsePos(session);
       if (item.name === "Account Settings") return true;
       
       if (group.title === "Alerts") return hasPermissionSync(session, "INVENTORY", "VIEW");

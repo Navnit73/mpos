@@ -22,6 +22,7 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState("");
+  const [signedIn, setSignedIn] = useState(true);
   const { update } = useSession();
 
   // Setup is first-run only: once the owner exists, this page is closed
@@ -47,12 +48,18 @@ export default function RegisterPage() {
         email: data.email,
         password: data.password,
       });
+      const key = created.data?.recovery_key ?? "";
       if (res?.error) {
-        router.push("/auth/login/?registered=true");
+        // The key can't be shown again, so show it before sending the owner to sign in manually
+        if (key) {
+          setSignedIn(false);
+          setRecoveryKey(key);
+        } else router.push("/auth/login/?registered=true");
         return;
       }
       await update();
-      setRecoveryKey(created.data?.recovery_key ?? "");
+      setSignedIn(true);
+      setRecoveryKey(key);
       return; // keep the button disabled so the account isn't submitted twice
     } catch (err: any) {
       setError(err.response?.data?.error || "An unexpected error occurred");
@@ -61,7 +68,7 @@ export default function RegisterPage() {
   };
 
   if (recoveryKey) {
-    return <RecoveryKeyStep recoveryKey={recoveryKey} onContinue={() => router.push("/onboarding/create-store/")} />;
+    return <RecoveryKeyStep recoveryKey={recoveryKey} onContinue={() => router.push(signedIn ? "/onboarding/create-store/" : "/auth/login/?registered=true")} />;
   }
 
   return (

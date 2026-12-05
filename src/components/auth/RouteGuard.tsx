@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Spinner } from "@/components/ui/Spinner";
 import { useSession, type Session } from "@/lib/desktop-auth";
-import { hasPermissionSync } from "@/lib/rbac";
+import { canUsePos, hasPermissionSync } from "@/lib/rbac";
 
 /** Where this session must go instead of `pathname` (null = allowed). */
 export function getRedirect(session: Session | null, rawPath: string): string | null {
@@ -34,7 +34,7 @@ export function getRedirect(session: Session | null, rawPath: string): string | 
 
   if (isOnDashboard) {
     if (pathname === "/dashboard" && !can("REPORTS", "VIEW")) {
-      if (can("SALES", "CREATE")) return "/pos/sell/";
+      if (canUsePos(session)) return "/pos/sell/";
       if (can("PRODUCTS", "VIEW")) return "/dashboard/products/";
       if (can("INVENTORY", "VIEW")) return "/dashboard/inventory/stock-list/";
       return "/account/profile/";
@@ -43,9 +43,11 @@ export function getRedirect(session: Session | null, rawPath: string): string | 
     if (starts("/dashboard/inventory") && !can("INVENTORY", "VIEW")) return "/dashboard/";
     if (starts("/dashboard/reports") && !can("REPORTS", "VIEW")) return "/dashboard/";
     if (starts("/dashboard/suppliers") && !can("PRODUCTS", "VIEW")) return "/dashboard/";
+    if (starts("/dashboard/customers") && !can("CUSTOMERS", "VIEW")) return "/dashboard/";
+    if (starts("/dashboard/audit-logs") && !can("AUDIT_LOGS", "VIEW")) return "/dashboard/";
   }
 
-  if (isOnPos && !can("SALES", "CREATE") && !can("SALES", "VIEW")) return "/dashboard/";
+  if (isOnPos && !canUsePos(session)) return "/dashboard/";
   return null;
 }
 

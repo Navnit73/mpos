@@ -192,6 +192,7 @@ export default function StockHistoryPage() {
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-3.5 text-ink-48" aria-hidden="true" />
           <Input 
             type="text" 
+            aria-label="Search stock movements"
             placeholder="Search product, batch number, or notes..." 
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -202,6 +203,7 @@ export default function StockHistoryPage() {
         <div className="flex items-center gap-2">
           <Filter className="size-4 text-ink-48 shrink-0" aria-hidden="true" />
           <Select 
+            aria-label="Movement type"
             value={type}
             onChange={(e) => { setType(e.target.value); setPage(1); }}
             className="w-[170px]"
@@ -218,6 +220,7 @@ export default function StockHistoryPage() {
         <div className="flex items-center gap-2">
           <Input 
             type="date"
+            aria-label="From date"
             value={startDate}
             onChange={(e) => { setStartDate(e.target.value); setPage(1); }}
             className="w-auto"
@@ -225,6 +228,7 @@ export default function StockHistoryPage() {
           <span className="text-caption text-ink-48">to</span>
           <Input 
             type="date"
+            aria-label="To date"
             value={endDate}
             onChange={(e) => { setEndDate(e.target.value); setPage(1); }}
             className="w-auto"

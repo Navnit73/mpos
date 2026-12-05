@@ -57,13 +57,21 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev perl
 
       # SQLCipher builds OpenSSL from source on Windows; it needs Perl (preinstalled) and NASM.
-      - name: Windows NASM
+      - name: Windows NASM + Strawberry Perl first on PATH
         if: runner.os == 'Windows'
+        shell: pwsh
         run: |
           choco install nasm -y
-          echo "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          # Git's bundled perl lacks modules OpenSSL's Configure needs; Strawberry Perl (preinstalled) has them.
+          "C:\Strawberry\perl\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - run: npm ci
+
+      # tauri::generate_context! refuses to compile unless frontendDist (../out, gitignored) exists.
+      - name: Frontend build (needed to compile the Tauri crate for tests)
+        if: matrix.name == 'linux-x64'
+        run: npm run build
 
       - name: Rust tests
         if: matrix.name == 'linux-x64'

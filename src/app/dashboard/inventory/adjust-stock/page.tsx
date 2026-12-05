@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
-import { ArrowLeft, Settings2 } from "lucide-react";
+import { Settings2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageShell } from "@/components/ui/Page";
 import { Card } from "@/components/ui/Card";
@@ -44,15 +44,13 @@ export default function AdjustStockPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  const { register, handleSubmit, watch, formState: { errors } } = useForm<AdjustFormType>({
+  const { register, handleSubmit, formState: { errors } } = useForm<AdjustFormType>({
     resolver: zodResolver(adjustSchema) as any,
     defaultValues: {
       movement_type: "DAMAGE",
       quantity: -1,
     }
   });
-
-  const watchMovement = watch("movement_type");
 
   useEffect(() => {
     const fetchBatches = async () => {

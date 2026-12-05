@@ -89,8 +89,11 @@ impl Req {
     }
     /// Path segments after `/api`: `/api/products/abc` -> ["products", "abc"].
     pub fn segs(&self) -> Vec<&str> {
+        // strip exactly one leading "/api" segment ("/apix/..." and "/api/api/..." are not API paths)
         self.path
-            .trim_start_matches("/api")
+            .strip_prefix("/api")
+            .filter(|r| r.is_empty() || r.starts_with('/'))
+            .unwrap_or(&self.path)
             .split('/')
             .filter(|s| !s.is_empty())
             .collect()
@@ -184,6 +187,9 @@ impl From<rusqlite::Error> for ApiError {
                 let m = msg.clone().unwrap_or_default();
                 if m.contains("UNIQUE") {
                     return ApiError::conflict("This record already exists. Please use different information.");
+                }
+                if m.contains("FOREIGN KEY") {
+                    return ApiError::conflict("This record is still referenced by other data, so it can't be changed or deleted.");
                 }
                 if m.contains("CHECK") && m.contains("qty_available") {
                     return ApiError::bad_request("Insufficient stock");

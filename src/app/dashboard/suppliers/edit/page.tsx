@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import axios from "axios";
@@ -13,44 +13,44 @@ import { Label } from "@/components/ui/Label";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Alert } from "@/components/ui/Alert";
 import { Spinner } from "@/components/ui/Spinner";
+import { useRecord } from "@/hooks/useRecord";
 
 function EditSupplierPageInner() {
-  const router = useRouter();
   const id = useSearchParams().get("id") ?? "";
-  
-  const [isLoading, setIsLoading] = useState(true);
+  const { data: supplier, error: loadError, isLoading } = useRecord<any>(id ? `/api/suppliers/${id}` : null, "Failed to fetch supplier details.");
+
+  if (isLoading) {
+    return (
+      <div className="flex h-[calc(100dvh-2.75rem)] flex-col items-center justify-center gap-3">
+        <Spinner label="" />
+        <p className="text-caption text-ink-48">Loading supplier details...</p>
+      </div>
+    );
+  }
+
+  // Saving without a loaded supplier would overwrite it with an empty form
+  if (loadError || !supplier) {
+    return (
+      <PageShell className="max-w-4xl">
+        <Alert variant="destructive">{loadError || "Supplier not found"}</Alert>
+        <Link href="/dashboard/suppliers" className="text-link text-body">Return to Suppliers</Link>
+      </PageShell>
+    );
+  }
+
+  return <EditSupplierForm key={id} id={id} supplier={supplier} />;
+}
+
+function EditSupplierForm({ id, supplier }: { id: string; supplier: any }) {
+  const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
-  // If the supplier couldn't be loaded, saving would overwrite it with an empty form
-  const [loadFailed, setLoadFailed] = useState(false);
-  
   const [formData, setFormData] = useState({
-    name: "",
-    phone: "",
-    email: "",
-    address: "",
+    name: supplier.name || "",
+    phone: supplier.phone || "",
+    email: supplier.email || "",
+    address: supplier.address || "",
   });
-
-  useEffect(() => {
-    const fetchSupplier = async () => {
-      try {
-        const res = await axios.get(`/api/suppliers/${id}`);
-        const supplier = res.data;
-        setFormData({
-          name: supplier.name || "",
-          phone: supplier.phone || "",
-          email: supplier.email || "",
-          address: supplier.address || "",
-        });
-      } catch (err: any) {
-        setError(err.response?.data?.error || "Failed to fetch supplier details.");
-        setLoadFailed(true);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchSupplier();
-  }, [id]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setFormData(prev => ({
@@ -75,15 +75,6 @@ function EditSupplierPageInner() {
       setIsSubmitting(false);
     }
   };
-
-  if (isLoading) {
-    return (
-      <div className="flex h-[calc(100dvh-2.75rem)] flex-col items-center justify-center gap-3">
-        <Spinner label="" />
-        <p className="text-caption text-ink-48">Loading supplier details...</p>
-      </div>
-    );
-  }
 
   return (
     <PageShell className="max-w-4xl">
@@ -152,7 +143,7 @@ function EditSupplierPageInner() {
           <Link href={`/dashboard/suppliers/view/?id=${id}`} className={buttonClasses({ variant: "outline" })}>
             Cancel
           </Link>
-          <Button type="submit" disabled={loadFailed} loading={isSubmitting}>
+          <Button type="submit" loading={isSubmitting}>
             {!isSubmitting && <Save aria-hidden="true" />}
             {isSubmitting ? "Saving..." : "Save Changes"}
           </Button>

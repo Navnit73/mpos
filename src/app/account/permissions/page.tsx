@@ -174,7 +174,7 @@ export default function PermissionsPage() {
     const permissions = [...(editingRole?.permissions || [])];
     const allRowSelected = AVAILABLE_ACTIONS.every(action => hasPermission(module, action));
 
-    let updated = permissions.filter(p => p.module !== module);
+    const updated = permissions.filter(p => p.module !== module);
     if (!allRowSelected) {
       AVAILABLE_ACTIONS.forEach(action => {
         updated.push({ module, action });
@@ -188,7 +188,7 @@ export default function PermissionsPage() {
     const permissions = [...(editingRole?.permissions || [])];
     const allColSelected = AVAILABLE_MODULES.every(module => hasPermission(module, action));
 
-    let updated = permissions.filter(p => p.action !== action);
+    const updated = permissions.filter(p => p.action !== action);
     if (!allColSelected) {
       AVAILABLE_MODULES.forEach(module => {
         updated.push({ module, action });

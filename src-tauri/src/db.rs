@@ -16,6 +16,10 @@ pub fn live_key() -> Option<&'static str> {
     LIVE_KEY.get().map(|s| s.as_str())
 }
 
+fn is_hex_key(k: &str) -> bool {
+    k.len() == 64 && k.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 fn generate_key() -> String {
     use rand::RngCore;
     let mut b = [0u8; 32];
@@ -45,18 +49,23 @@ fn db_key(_dir: &Path, db_exists: bool) -> Result<String, String> {
 fn db_key(dir: &Path, db_exists: bool) -> Result<String, String> {
     let p = dir.join("db.key");
     if let Ok(k) = std::fs::read_to_string(&p) {
-        return Ok(k.trim().to_string());
+        let k = k.trim().to_string();
+        return if is_hex_key(&k) { Ok(k) } else { Err("The encryption key file (db.key) is damaged. Restore from a backup.".into()) };
     }
     if db_exists {
         return Err("The encryption key file (db.key) is missing. Restore from a backup.".into());
     }
     let k = generate_key();
-    std::fs::write(&p, &k).map_err(|e| e.to_string())?;
+    // Created 0600 from the start (write-then-chmod would leave a window where it is world-readable).
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
     }
+    use std::io::Write;
+    o.open(&p).and_then(|mut f| f.write_all(k.as_bytes()).and_then(|_| f.sync_all())).map_err(|e| e.to_string())?;
     Ok(k)
 }
 
@@ -74,7 +83,7 @@ pub fn open(dir: &Path) -> Result<Connection, String> {
     let existed = path.exists();
     // MEDIPOS_DB_KEY (64 hex chars) overrides the keychain: tests and headless CI only.
     let key = match std::env::var("MEDIPOS_DB_KEY") {
-        Ok(k) if k.len() == 64 => k,
+        Ok(k) if is_hex_key(&k) => k,
         _ => db_key(dir, existed)?,
     };
     let _ = LIVE_KEY.set(key.clone());
@@ -96,6 +105,11 @@ pub fn test_conn() -> Connection {
     conn
 }
 
+/// True when this build ships a migration with that file name (used to refuse backups from a newer app version).
+pub fn known_migration(name: &str) -> bool {
+    MIGRATIONS.files().any(|f| f.path().file_name().map_or(false, |n| n == name))
+}
+
 /// Forward-only migrations from `migrations/*.sql`, applied in filename order, each in a transaction.
 /// Before applying anything to an existing database the file is copied to `backups/`.
 pub fn migrate(conn: &Connection, backup_to: Option<(&Path, bool)>) -> rusqlite::Result<()> {
@@ -114,7 +128,9 @@ pub fn migrate(conn: &Connection, backup_to: Option<(&Path, bool)>) -> rusqlite:
         return Ok(());
     }
     if let Some((dir, true)) = backup_to {
-        let _ = file_backup(conn, dir, "pre-migrate", 10);
+        if let Err(e) = file_backup(conn, dir, "pre-migrate", 10) {
+            crate::util::log_error("migrate", &format!("pre-migration backup failed: {e}"));
+        }
     }
     for (name, sql) in pending {
         conn.execute_batch("BEGIN IMMEDIATE")?;

@@ -1,12 +1,12 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
+import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import axios from "axios";
 import Link from "next/link";
 import { Edit, Calendar, CreditCard, ShoppingBag, Receipt } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { useCurrency } from "@/context/CurrencyContext";
+import { useRecord } from "@/hooks/useRecord";
 import { PageShell, StatCard, EmptyState } from "@/components/ui/Page";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { buttonClasses } from "@/components/ui/Button";
@@ -20,23 +20,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 function CustomerProfilePageInner() {
   const id = useSearchParams().get("id") ?? "";
   const { formatCurrency } = useCurrency();
-  const [customer, setCustomer] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    const fetchCustomer = async () => {
-      try {
-        const res = await axios.get(`/api/customers/${id}`);
-        setCustomer(res.data);
-      } catch (err: any) {
-        setError(err.response?.data?.error || "Failed to load customer");
-      } finally {
-        setLoading(false);
-      }
-    };
-    if (id) fetchCustomer();
-  }, [id]);
+  const { data: customer, error, isLoading: loading } = useRecord<any>(id ? `/api/customers/${id}` : null, "Failed to load customer");
 
   if (loading) {
     return (

@@ -88,7 +88,11 @@ struct Layout {
 impl Layout {
     /// One text line with its top at `y` (pdfkit convention); line height is 1.156 x size.
     fn text(&mut self, s: &str, x: f32, y: f32, w: f32, size: f32, bold: bool, gray: f32, align: Align) {
-        let s = ascii(s);
+        let mut s = ascii(s);
+        // Long names/addresses must not run off the 80mm page (money columns are right-aligned and left alone)
+        if align != Align::Right {
+            while text_width(&s, size, bold) > w && s.pop().is_some() {}
+        }
         let tw = text_width(&s, size, bold);
         let x = match align {
             Align::Left => x,

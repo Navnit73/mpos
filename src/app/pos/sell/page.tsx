@@ -220,6 +220,8 @@ export default function PosSellPage() {
   // ---- product search (debounced; stale responses are cancelled) ----
   useEffect(() => {
     const q = searchQuery.trim();
+    // Clearing the box forgets the cached results, so searching the same text again shows fresh stock
+    if (q.length < 2) resultsQuery.current = "";
     if (q.length < 2 || resultsQuery.current === q) return;
 
     const controller = new AbortController();
@@ -454,6 +456,7 @@ export default function PosSellPage() {
       setCustomerResults([]);
       setCompletedSaleId(res.data.sale_id);
     } catch (err: any) {
+      resultsQuery.current = ""; // stock may have changed: the next search must not reuse the cached results
       setCheckoutError(
         err.response?.data?.error ||
           (err.response ? "Failed to process sale" : "No response from the server. It's safe to press Confirm again — you won't be billed twice.")
@@ -1029,7 +1032,6 @@ function PaymentModal({
 }) {
   const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [cashReceived, setCashReceived] = useState("");
-  const cashRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
 
   const received = parseFloat(cashReceived);
@@ -1038,9 +1040,9 @@ function PaymentModal({
   const change = hasReceived && shortBy <= 0 ? round2(received - total) : 0;
   const canConfirm = !isProcessing && shortBy <= 0;
 
+  // Focus Confirm (not the cash box) so the 1-4 method keys aren't typed into the amount; Tab reaches "Cash received"
   useEffect(() => {
-    if (method === "CASH") cashRef.current?.focus();
-    else confirmRef.current?.focus();
+    confirmRef.current?.focus();
   }, [method]);
 
   // Keyboard: 1-4 pick a method, ←/→ cycle, Enter confirms, Esc cancels
@@ -1080,7 +1082,7 @@ function PaymentModal({
         <div className="p-6 border-b border-divider-soft flex justify-between items-start gap-4">
           <div>
             <h3 className="text-tagline text-ink">Complete Payment</h3>
-            <p className="text-caption text-ink-48 mt-1">Keys 1–4 or ← → to choose, Enter to confirm</p>
+            <p className="text-caption text-ink-48 mt-1">Keys 1–4 or ← → to choose, Enter to confirm, Tab for cash received</p>
           </div>
           <div className="text-lead text-ink tabular whitespace-nowrap">{formatCurrency(total)}</div>
         </div>
@@ -1112,7 +1114,6 @@ function PaymentModal({
               <div className="flex gap-2">
                 <Input
                   id="cash-received"
-                  ref={cashRef}
                   type="number"
                   inputMode="decimal"
                   min={0}

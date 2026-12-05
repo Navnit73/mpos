@@ -75,7 +75,7 @@ fn expiry(conn: &Connection, req: &Req) -> ApiResult {
         ),
         &refs(&p),
     )?;
-    let total = all.len();
+    let total = if page.export { all.len().min(MAX_EXPORT_ROWS) } else { all.len() };
     let mut rows = slice_page(&all, &page);
     for r in rows.iter_mut() {
         let e = r["expiry_date"].as_str().unwrap_or("").to_string();
@@ -222,23 +222,22 @@ fn fast_moving(conn: &Connection, req: &Req) -> ApiResult {
     let last_day = range.to.min(today);
     let days_in_period = ((last_day - range.from).num_days() + 1).max(1) as f64;
 
-    let mut lines = load_lines(conn, &SaleFilter { start: &range.start, end: &range.end, ..Default::default() })?;
-    if !search.is_empty() {
-        lines.retain(|l| contains_ci(&l.product_name, &search));
-    }
     let stock = sellable_stock(conn, &ds(today))?;
 
     #[derive(Default)]
     struct G { name: Option<String>, cat: Option<String>, qty: f64, rev: f64, profit: f64 }
     let mut groups: Groups<G> = Groups::new();
-    for l in &lines {
+    each_line(conn, &SaleFilter { start: &range.start, end: &range.end, ..Default::default() }, None, |l| {
+        if !search.is_empty() && !contains_ci(&l.product_name, &search) {
+            return;
+        }
         let g = groups.entry(&l.product_id);
-        if g.name.is_none() { g.name = l.product_name.clone() }
-        if g.cat.is_none() { g.cat = l.category.clone() }
+        if g.name.is_none() { g.name = l.product_name }
+        if g.cat.is_none() { g.cat = l.category }
         g.qty += l.qty;
         g.rev += l.net;
         g.profit += l.profit;
-    }
+    })?;
     struct Row { id: String, name: String, cat: String, qty: f64, rev: f64, profit: f64, stock: f64, avg: f64, days: f64 }
     let mut rows: Vec<Row> = groups
         .items
@@ -293,18 +292,16 @@ fn profit_loss(conn: &Connection, req: &Req) -> ApiResult {
     let search = parse_search(req, "search").to_lowercase();
     let page = parse_pagination(req);
     let (tz, range) = range_for(conn, req)?;
-    let mut lines = load_lines(conn, &SaleFilter { start: &range.start, end: &range.end, ..Default::default() })?;
-    if !search.is_empty() {
-        lines.retain(|l| contains_ci(&l.product_name, &search) || contains_ci(&l.generic_name, &search));
-    }
-
     let (mut gross, mut after_item, mut net, mut cost) = (0.0, 0.0, 0.0, 0.0);
     let mut daily: HashMap<String, (f64, f64, f64)> = HashMap::new();
     let mut cats: Groups<(f64, f64)> = Groups::new();
     #[derive(Default)]
     struct G { name: Option<String>, cat: Option<String>, qty: f64, rev: f64, cost: f64 }
     let mut prods: Groups<G> = Groups::new();
-    for l in &lines {
+    each_line(conn, &SaleFilter { start: &range.start, end: &range.end, ..Default::default() }, None, |l| {
+        if !search.is_empty() && !(contains_ci(&l.product_name, &search) || contains_ci(&l.generic_name, &search)) {
+            return;
+        }
         gross += l.gross;
         after_item += l.amount;
         net += l.net;
@@ -319,12 +316,12 @@ fn profit_loss(conn: &Connection, req: &Req) -> ApiResult {
         c.0 += l.profit;
         c.1 += l.net;
         let g = prods.entry(&l.product_id);
-        if g.name.is_none() { g.name = l.product_name.clone() }
-        if g.cat.is_none() { g.cat = l.category.clone() }
+        if g.name.is_none() { g.name = l.product_name }
+        if g.cat.is_none() { g.cat = l.category }
         g.qty += l.qty;
         g.rev += l.net;
         g.cost += l.cogs;
-    }
+    })?;
     let item_disc = round2(gross - after_item);
     let bill_disc = round2(after_item - net);
     let gross_profit = round2(net - cost);
@@ -390,30 +387,28 @@ fn sales(conn: &Connection, req: &Req) -> ApiResult {
         payment: (!method.is_empty()).then_some(method.as_str()),
         invoice: (!search.is_empty()).then_some(search.as_str()),
     };
-    let lines = load_lines(conn, &filter)?;
-
     let section = req.q("section");
     let want_summary = !page.export && section != Some("table");
     let want_table = page.export || section != Some("summary");
-    let table_json = |total: usize| -> Value {
-        let data: Vec<Value> = slice_page(&lines, &page)
-            .iter()
-            .map(|l| {
-                json!({
-                    "_id": l.item_id, "invoice_no": l.invoice_no, "created_at": l.created_at, "payment_method": l.payment_method,
-                    "product_name": l.product_name.clone().unwrap_or("Unknown Product".into()),
-                    "batch_number": l.batch_number.clone().unwrap_or("N/A".into()), "qty": num(l.qty), "price": l.price,
-                    "item_discount": l.item_discount, "sale_discount": l.sale_discount, "sale_tax": l.sale_tax, "sale_total": l.sale_total,
-                    "profit": round2(l.profit),
-                })
-            })
-            .collect();
-        json!({ "data": data, "pagination": pagination_meta(total, page.page, page.limit) })
+    // Only the requested page (or the capped export set) of register lines is ever loaded.
+    let table_json = || -> Result<Value, ApiError> {
+        let (limit, skip) = if page.export { (MAX_EXPORT_ROWS, 0) } else { (page.limit as usize, page.skip) };
+        let mut data: Vec<Value> = Vec::new();
+        each_line(conn, &filter, Some((limit, skip)), |l| {
+            data.push(json!({
+                "_id": l.item_id, "invoice_no": l.invoice_no, "created_at": l.created_at, "payment_method": l.payment_method,
+                "product_name": l.product_name.unwrap_or("Unknown Product".into()),
+                "batch_number": l.batch_number.unwrap_or("N/A".into()), "qty": num(l.qty), "price": l.price,
+                "item_discount": l.item_discount, "sale_discount": l.sale_discount, "sale_tax": l.sale_tax, "sale_total": l.sale_total,
+                "profit": round2(l.profit),
+            }));
+        })?;
+        let total = if page.export { data.len() } else { count_lines(conn, &filter)? };
+        Ok(json!({ "data": data, "pagination": pagination_meta(total, page.page, page.limit) }))
     };
 
     if !want_summary {
-        let total = if page.export { lines.len().min(MAX_EXPORT_ROWS) } else { lines.len() };
-        return ok(json!({ "table": table_json(total) }));
+        return ok(json!({ "table": table_json()? }));
     }
 
     let sales = load_sales(conn, &filter)?;
@@ -455,12 +450,11 @@ fn sales(conn: &Connection, req: &Req) -> ApiResult {
     let mut tops: Groups<(f64, f64)> = Groups::new();
     let mut cats: Groups<(f64, f64)> = Groups::new();
     let mut names: HashMap<String, Option<String>> = HashMap::new();
-    for l in &lines {
+    each_line(conn, &filter, None, |l| {
         total_qty += l.qty;
         let t = tops.entry(&l.product_id);
         t.0 += l.qty;
         t.1 += l.net;
-        names.entry(l.product_id.clone()).or_insert_with(|| l.product_name.clone());
         let c = cats.entry(l.category.as_deref().unwrap_or("General Health"));
         c.0 += l.net;
         c.1 += l.qty;
@@ -469,7 +463,8 @@ fn sales(conn: &Connection, req: &Req) -> ApiResult {
                 d.profit += l.profit;
             }
         }
-    }
+        names.entry(l.product_id).or_insert(l.product_name);
+    })?;
     let (mut max_rev, mut best_day) = (0.0, "N/A".to_string());
     let daily_trend: Vec<Value> = each_day(range.from, range.to)
         .into_iter()
@@ -506,7 +501,7 @@ fn sales(conn: &Connection, req: &Req) -> ApiResult {
         },
     });
     if want_table {
-        out["table"] = table_json(lines.len());
+        out["table"] = table_json()?;
     }
     ok(out)
 }
@@ -693,6 +688,167 @@ mod tests {
         assert_eq!(r["metrics"]["atRiskCount"], json!(0));
         assert_eq!(r["charts"]["topUnits"][0]["revenue"], json!(200.0));
         assert_eq!(r["charts"]["categoryVelocity"][0]["name"], json!("Syrups"));
+    }
+
+    /// Independent SQL oracle (Asia/Kolkata = fixed +330 min) over a large seeded set; also prints timings.
+    /// Run: cargo test --lib reports::tests::audit_oracle_and_load -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn audit_oracle_and_load() {
+        let mut conn = crate::db::test_conn();
+        auth::test_session(&conn);
+        conn.execute("UPDATE store SET timezone='Asia/Kolkata'", []).unwrap();
+        let mut seed: u64 = 12345;
+        let mut rnd = move |n: u64| { seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (seed >> 33) % n };
+        let mut prods = Vec::new();
+        let cats = ["Tablets", "Syrups", "Injections", "Creams", "Drops"];
+        for i in 0..300 {
+            let p = product(&conn, &format!("Prod{i}"), cats[i % 5], (i % 7) as f64, if i % 4 == 0 { None } else { Some("R1") });
+            let exp = match i % 5 { 0 => Some("2020-01-01".to_string()), 1 => None, 2 => Some("2099-01-01".to_string()), _ => Some(format!("2026-{:02}-15", 1 + i % 12)) };
+            let b = batch(&conn, &p, &format!("B{i}"), (rnd(500) + 1) as f64, 1.0 + rnd(50) as f64, 5.0 + rnd(90) as f64, exp.as_deref());
+            prods.push((p, b));
+        }
+        let t0 = std::time::Instant::now();
+        conn.execute_batch("BEGIN").unwrap();
+        let methods = ["CASH", "CARD", "UPI", "OTHER"];
+        for n in 0..std::env::var("AUDIT_SALES").ok().and_then(|v| v.parse().ok()).unwrap_or(10000u64) {
+            let day = 1 + rnd(31);
+            let (hh, mm) = (rnd(24), rnd(60));
+            let at = format!("2025-03-{day:02}T{hh:02}:{mm:02}:00.000Z");
+            let nl = 1 + rnd(9);
+            let mut items = Vec::new();
+            let mut sub = 0.0;
+            for _ in 0..nl {
+                let (p, b) = &prods[rnd(300) as usize];
+                let (qty, price, cost, d) = ((1 + rnd(5)) as f64, 5.0 + rnd(90) as f64, 1.0 + rnd(50) as f64, [0.0, 0.0, 5.0, 10.0, 12.5][rnd(5) as usize]);
+                sub += price * qty * (1.0 - d / 100.0);
+                items.push((p.clone(), b.clone(), qty, price, cost, d));
+            }
+            let sub = crate::util::round2(sub);
+            let disc = if rnd(3) == 0 { crate::util::round2(sub * (rnd(20) as f64) / 100.0) } else { 0.0 };
+            let tax = crate::util::round2((sub - disc) * 0.05);
+            let cust = if n % 3 == 0 { Some(crate::util::new_id()) } else { None };
+            if let Some(c) = &cust { conn.execute("INSERT INTO customers (_id,customer_id,name,created_at) VALUES (?1,?1,'C','2025-01-01T00:00:00.000Z')", [c]).unwrap(); }
+            let refs: Vec<(&str, &str, f64, f64, f64, f64)> = items.iter().map(|(p, b, q, pr, c, d)| (p.as_str(), b.as_str(), *q, *pr, *c, *d)).collect();
+            sale(&conn, &format!("INV-{n}"), &at, methods[rnd(4) as usize], sub, tax, disc, crate::util::round2(sub - disc + tax), cust.as_deref(), &refs);
+        }
+        conn.execute_batch("COMMIT").unwrap();
+        let nlines: i64 = conn.query_row("SELECT count(*) FROM sale_items", [], |r| r.get(0)).unwrap();
+        eprintln!("seeded {nlines} lines in {:?}", t0.elapsed());
+
+        let q = [("dateRange", "custom"), ("startDate", "2025-03-01"), ("endDate", "2025-03-31")];
+        let (s0, s1) = ("2025-02-28T18:30:00.000Z", "2025-03-31T18:30:00.000Z");
+        let one = |conn: &Connection, sql: &str| -> f64 { conn.query_row(sql, [], |r| r.get::<_, Option<f64>>(0)).unwrap().unwrap_or(0.0) };
+        let near = |a: f64, b: f64, what: &str| assert!((a - b).abs() < 0.011, "{what}: got {a} want {b}");
+        let line_net = "si.price*si.qty*(1-si.discount/100.0)*CASE WHEN s.subtotal>0 THEN max(0.0,1-s.discount/s.subtotal) ELSE 1 END";
+        let from = format!("FROM sales s JOIN sale_items si ON si.sale_id=s._id WHERE s.created_at>='{s0}' AND s.created_at<'{s1}'");
+
+        let time = |name: &str, conn: &mut Connection, path: &str, q: &[(&str, &str)]| -> Value {
+            let t = std::time::Instant::now();
+            let r = get(conn, path, q);
+            eprintln!("{name}: {:?}", t.elapsed());
+            r
+        };
+        let r = time("sales", &mut conn, "/api/reports/sales", &q);
+        let m = &r["metrics"];
+        near(m["totalRevenue"].as_f64().unwrap(), one(&conn, &format!("SELECT sum(total) FROM sales s WHERE created_at>='{s0}' AND created_at<'{s1}'")), "rev");
+        near(m["totalTax"].as_f64().unwrap(), one(&conn, &format!("SELECT sum(tax) FROM sales s WHERE created_at>='{s0}' AND created_at<'{s1}'")), "tax");
+        near(m["totalDiscount"].as_f64().unwrap(), one(&conn, &format!("SELECT sum(discount) FROM sales s WHERE created_at>='{s0}' AND created_at<'{s1}'")), "disc");
+        near(m["totalOrders"].as_f64().unwrap(), one(&conn, &format!("SELECT count(*) FROM sales s WHERE created_at>='{s0}' AND created_at<'{s1}'")), "orders");
+        near(m["totalQtySold"].as_f64().unwrap(), one(&conn, &format!("SELECT sum(si.qty) {from}")), "qty");
+        for d in r["charts"]["dailyTrend"].as_array().unwrap() {
+            let ds_ = d["date"].as_str().unwrap();
+            let w = format!("FROM sales WHERE date(created_at,'+330 minutes')='{ds_}'");
+            near(d["revenue"].as_f64().unwrap(), one(&conn, &format!("SELECT sum(total) {w}")), "day rev");
+            near(d["orders"].as_f64().unwrap(), one(&conn, &format!("SELECT count(*) {w}")), "day orders");
+            near(d["upi"].as_f64().unwrap(), one(&conn, &format!("SELECT sum(total) {w} AND payment_method='UPI'")), "day upi");
+            let pw = format!("FROM sales s JOIN sale_items si ON si.sale_id=s._id WHERE date(s.created_at,'+330 minutes')='{ds_}'");
+            near(d["profit"].as_f64().unwrap(), one(&conn, &format!("SELECT sum({line_net} - si.cost_price*si.qty) {pw}")), "day profit");
+        }
+        for h in r["charts"]["hourlyTrend"].as_array().unwrap() {
+            let label = h["hour"].as_str().unwrap();
+            let hr: i64 = { let n: i64 = label.split(' ').next().unwrap().parse().unwrap(); match (n, label.ends_with("PM")) { (12, false) => 0, (12, true) => 12, (n, true) => n + 12, (n, _) => n } };
+            let w = format!("FROM sales WHERE created_at>='{s0}' AND created_at<'{s1}' AND CAST(strftime('%H',created_at,'+330 minutes') AS INT)={hr}");
+            near(h["revenue"].as_f64().unwrap(), one(&conn, &format!("SELECT sum(total) {w}")), "hour rev");
+            near(h["orders"].as_f64().unwrap(), one(&conn, &format!("SELECT count(*) {w}")), "hour orders");
+        }
+        for pm in r["charts"]["paymentMethods"].as_array().unwrap() {
+            near(pm["revenue"].as_f64().unwrap(), one(&conn, &format!("SELECT sum(total) FROM sales WHERE created_at>='{s0}' AND created_at<'{s1}' AND payment_method='{}'", pm["method"].as_str().unwrap())), "pm");
+        }
+        for c in r["charts"]["categoryBreakdown"].as_array().unwrap() {
+            let w = format!("SELECT sum({line_net}) {from} AND si.product_id IN (SELECT p._id FROM products p JOIN categories c ON c._id=p.category_id WHERE c.name='{}')", c["name"].as_str().unwrap());
+            near(c["revenue"].as_f64().unwrap(), one(&conn, &w), "cat");
+        }
+        let top = r["charts"]["topProducts"].as_array().unwrap();
+        let want: Vec<(String, f64)> = conn.prepare(&format!("SELECT (SELECT name FROM products WHERE _id=si.product_id), sum({line_net}) r {from} GROUP BY si.product_id ORDER BY r DESC LIMIT 5")).unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|x| x.unwrap()).collect();
+        for (i, (n, rev)) in want.iter().enumerate() { assert_eq!(top[i]["name"].as_str().unwrap(), n); near(top[i]["revenue"].as_f64().unwrap(), *rev, "top rev"); }
+        time("sales(table)", &mut conn, "/api/reports/sales", &[q[0], q[1], q[2], ("section", "table"), ("page", "3")]);
+        time("sales(export)", &mut conn, "/api/reports/sales", &[q[0], q[1], q[2], ("export", "true")]);
+
+        let r = time("profit-loss", &mut conn, "/api/reports/profit-loss", &q);
+        let m = &r["metrics"];
+        near(m["gross_sales"].as_f64().unwrap(), one(&conn, &format!("SELECT sum(si.price*si.qty) {from}")), "gross");
+        near(m["gross_revenue"].as_f64().unwrap(), one(&conn, &format!("SELECT sum({line_net}) {from}")), "net");
+        near(m["product_cost"].as_f64().unwrap(), one(&conn, &format!("SELECT sum(si.cost_price*si.qty) {from}")), "cogs");
+        near(m["discounts_given"].as_f64().unwrap(), one(&conn, &format!("SELECT sum(si.price*si.qty - {line_net}) {from}")), "discounts");
+        for row in r["table"]["data"].as_array().unwrap().iter().take(20) {
+            let id = row["_id"].as_str().unwrap();
+            near(row["profit"].as_f64().unwrap(), one(&conn, &format!("SELECT sum({line_net} - si.cost_price*si.qty) {from} AND si.product_id='{id}'")), "prod profit");
+        }
+
+        let r = time("fast-moving", &mut conn, "/api/reports/fast-moving", &q);
+        // range is wholly in the past: days_in_period = 31
+        for row in r["table"]["data"].as_array().unwrap().iter().take(20) {
+            let id = row["_id"].as_str().unwrap();
+            let qty = one(&conn, &format!("SELECT sum(si.qty) {from} AND si.product_id='{id}'"));
+            near(row["qty_sold"].as_f64().unwrap(), qty, "fm qty");
+            near(row["avg_daily_sales"].as_f64().unwrap(), qty / 31.0, "fm avg");
+        }
+        time("inventory-value", &mut conn, "/api/reports/inventory-value", &[]);
+        time("expiry", &mut conn, "/api/reports/expiry", &[]);
+        // dashboard over the same range must agree with the sales / profit-loss reports
+        let sr = get(&mut conn, "/api/reports/sales", &q);
+        let t = std::time::Instant::now();
+        let mut dreq = Req::new("GET", "/api/dashboard", json!(null)).with_session(auth::test_session(&conn));
+        for (k, v) in q { dreq = dreq.with_query(k, v); }
+        let Resp::Json { body: d, .. } = crate::routes::dashboard::handle(&mut conn, &dreq).unwrap().unwrap() else { panic!() };
+        eprintln!("dashboard: {:?}", t.elapsed());
+        let (dc, sc) = (d["chartData"].as_array().unwrap(), sr["charts"]["dailyTrend"].as_array().unwrap());
+        assert_eq!(dc.len(), sc.len());
+        for (a, b) in dc.iter().zip(sc) { near(a["revenue"].as_f64().unwrap(), b["revenue"].as_f64().unwrap(), "dash rev"); near(a["profit"].as_f64().unwrap(), b["profit"].as_f64().unwrap(), "dash profit"); }
+        assert_eq!(d["categoryBreakdown"], json!(sr["charts"]["categoryBreakdown"].as_array().unwrap().iter().map(|c| json!({"name": c["name"], "revenue": c["revenue"]})).collect::<Vec<_>>()));
+        assert_eq!(d["paymentMethods"], sr["charts"]["paymentMethods"]);
+        assert_eq!(d["hourlyTrend"].as_array().unwrap().len(), sr["charts"]["hourlyTrend"].as_array().unwrap().len());
+        let want: Vec<(f64, f64)> = conn.prepare(&format!("SELECT sum(si.qty) q, sum({line_net}) {from} GROUP BY si.product_id ORDER BY q DESC LIMIT 5")).unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|x| x.unwrap()).collect();
+        for (i, (qq, rv)) in want.iter().enumerate() { near(d["topProducts"][i]["qty_sold"].as_f64().unwrap(), *qq, "dash qty"); near(d["topProducts"][i]["revenue"].as_f64().unwrap(), *rv, "dash trev"); }
+    }
+
+    #[test]
+    fn dst_and_day_boundaries() {
+        use chrono_tz::Tz;
+        let ny: Tz = "America/New_York".parse().unwrap();
+        let d = |y, m, dd| NaiveDate::from_ymd_opt(y, m, dd).unwrap();
+        // spring forward 2025-03-09: that local day is 23h long
+        assert_eq!(local_midnight_iso(d(2025, 3, 9), ny), "2025-03-09T05:00:00.000Z");
+        assert_eq!(local_midnight_iso(d(2025, 3, 10), ny), "2025-03-10T04:00:00.000Z");
+        // fall back 2025-11-02: 25h long
+        assert_eq!(local_midnight_iso(d(2025, 11, 3), ny), "2025-11-03T05:00:00.000Z");
+        // midnight itself skipped by DST (Santiago, 2025-09-07 00:00 -> 01:00): day starts at the gap end
+        let sa: Tz = "America/Santiago".parse().unwrap();
+        assert_eq!(local_midnight_iso(d(2025, 9, 7), sa), "2025-09-07T04:00:00.000Z");
+        // a sale one millisecond before / at the boundary lands on the right day
+        let mut conn = crate::db::test_conn();
+        auth::test_session(&conn);
+        conn.execute("UPDATE store SET timezone='America/New_York'", []).unwrap();
+        let p = product(&conn, "P", "Tablets", 0.0, None);
+        let b = batch(&conn, &p, "B", 99.0, 1.0, 2.0, None);
+        sale(&conn, "I1", "2025-03-09T04:59:59.999Z", "CASH", 2.0, 0.0, 0.0, 2.0, None, &[(&p, &b, 1.0, 2.0, 1.0, 0.0)]);
+        sale(&conn, "I2", "2025-03-09T05:00:00.000Z", "CASH", 2.0, 0.0, 0.0, 2.0, None, &[(&p, &b, 1.0, 2.0, 1.0, 0.0)]);
+        sale(&conn, "I3", "2025-03-10T03:59:59.999Z", "CASH", 2.0, 0.0, 0.0, 2.0, None, &[(&p, &b, 1.0, 2.0, 1.0, 0.0)]);
+        sale(&conn, "I4", "2025-03-10T04:00:00.000Z", "CASH", 2.0, 0.0, 0.0, 2.0, None, &[(&p, &b, 1.0, 2.0, 1.0, 0.0)]);
+        let r = get(&mut conn, "/api/reports/sales", &[("dateRange", "custom"), ("startDate", "2025-03-08"), ("endDate", "2025-03-10")]);
+        let o: Vec<i64> = r["charts"]["dailyTrend"].as_array().unwrap().iter().map(|x| x["orders"].as_i64().unwrap()).collect();
+        assert_eq!(o, vec![1, 2, 1]);
     }
 
     #[test]

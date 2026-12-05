@@ -127,7 +127,7 @@ fn list(conn: &Connection, req: &Req) -> ApiResult {
     req.require_any(&[("CUSTOMERS", "VIEW"), ("POS", "VIEW"), ("SALES", "VIEW"), ("SALES", "CREATE")])?;
     let full = req.user()?.has("CUSTOMERS", "VIEW");
     let q: String = req.q("q").unwrap_or("").trim().chars().take(100).collect();
-    let page = parse_int(req.q("page")).filter(|n| *n != 0).unwrap_or(1).max(1);
+    let page = parse_int(req.q("page")).filter(|n| *n != 0).unwrap_or(1).clamp(1, 1_000_000);
     let limit = parse_int(req.q("limit")).filter(|n| *n != 0).unwrap_or(10).clamp(1, 100);
     let status = req.q("status").filter(|s| *s == "ACTIVE" || *s == "INACTIVE").map(str::to_string);
     let like = format!("%{}%", util::escape_like(&q));

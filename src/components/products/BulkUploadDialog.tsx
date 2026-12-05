@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import axios from "axios";
 import Papa from "papaparse";
 import { Upload, X, FileText, CheckCircle, AlertCircle, Download } from "lucide-react";
-import { useRouter } from "next/navigation";
 import Swal from "@/lib/swal";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
@@ -20,7 +19,6 @@ interface BulkUploadDialogProps {
 }
 
 export function BulkUploadDialog({ onClose, onSuccess }: BulkUploadDialogProps) {
-  const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -39,6 +37,13 @@ export function BulkUploadDialog({ onClose, onSuccess }: BulkUploadDialogProps) 
       onClose();
     }
   };
+
+  // Escape closes the dialog (not while uploading)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") handleClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
 
   const expectedHeaders = [
     "name", "category_name", "manufacturer_name", "unit_of_measure",
@@ -127,7 +132,7 @@ export function BulkUploadDialog({ onClose, onSuccess }: BulkUploadDialogProps) 
 
     Papa.parse(file, {
       header: true,
-      skipEmptyLines: true,
+      skipEmptyLines: "greedy", // rows of only commas (Excel leftovers) are not products
       // Tolerate "Category Name", "CATEGORY_NAME" and a UTF-8 BOM from Excel
       transformHeader: (header) => header.replace(/^\uFEFF/, "").trim().toLowerCase().replace(/[\s-]+/g, "_"),
       complete: async (results) => {

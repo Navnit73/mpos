@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PageShell } from "@/components/ui/Page";
 import { z } from "zod";
 import { useCurrency } from "@/context/CurrencyContext";
+import { useSession } from "@/lib/desktop-auth";
 
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { COUNTRIES, TIMEZONES } from "@/lib/regions";
@@ -43,6 +44,7 @@ const tenantSchema = z.object({
 
 export default function ProfilePage() {
   const { setCurrency } = useCurrency();
+  const { update } = useSession();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [userRole, setUserRole] = useState("CASHIER");
@@ -137,6 +139,7 @@ export default function ProfilePage() {
         setCurrency(parsedTenant.currency, false);
       }
 
+      await update(); // the header shows the session's name
       setSuccess("Profile and store information updated successfully!");
     } catch (err: any) {
       if (err instanceof z.ZodError) {

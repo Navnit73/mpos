@@ -109,6 +109,8 @@ fn adjust(conn: &mut Connection, req: &Req) -> ApiResult {
 
 // ---------------------------------------------------------------- batches
 const MAX_BATCHES_LIMIT: i64 = 10_000;
+/// Keeps price x qty x 100 far from f64 overflow in the POS maths.
+const MAX_PRICE: f64 = 1_000_000_000.0;
 
 fn list_batches(conn: &Connection, req: &Req) -> ApiResult {
     req.require_permission("INVENTORY", "VIEW")?;
@@ -184,16 +186,15 @@ fn receive_batch(conn: &mut Connection, req: &Req) -> ApiResult {
         None | Some(Value::Null) => Some(0.0),
         v => coerce_num(v),
     };
-    if !matches!(cost, Some(c) if c >= 0.0) {
-        issues.push("cost_price: Cost price cannot be negative".into());
+    if !matches!(cost, Some(c) if (0.0..=MAX_PRICE).contains(&c)) {
+        issues.push("cost_price: Cost price must be between 0 and 1,000,000,000".into());
     }
     let sell = coerce_num(b.get("selling_price"));
-    if !matches!(sell, Some(s) if s > 0.0) {
-        issues.push("selling_price: Selling price must be greater than zero".into());
+    if !matches!(sell, Some(s) if s > 0.0 && s <= MAX_PRICE) {
+        issues.push("selling_price: Selling price must be greater than zero and at most 1,000,000,000".into());
     }
     let expiry = b.get("expiry_date").and_then(|v| v.as_str()).map(|s| s.trim()).unwrap_or("");
-    let expiry_ok = expiry.len() == 10
-        && expiry.char_indices().all(|(i, c)| if i == 4 || i == 7 { c == '-' } else { c.is_ascii_digit() });
+    let expiry_ok = is_date(expiry) && chrono::NaiveDate::parse_from_str(expiry, "%Y-%m-%d").is_ok();
     if !expiry.is_empty() && !expiry_ok {
         issues.push("expiry_date: Expiry date must be in YYYY-MM-DD format".into());
     }
@@ -370,7 +371,7 @@ fn movements(conn: &Connection, req: &Req) -> ApiResult {
         let refs: Vec<&dyn rusqlite::types::ToSql> = args.iter().map(|a| a.as_ref()).collect();
         db::count(conn, &format!("SELECT count(*) FROM stock_movements m WHERE {wh}"), &refs)?
     };
-    let (take, skip) = if is_export { (MAX_EXPORT_ROWS, 0) } else { (limit, (page - 1) * limit) };
+    let (take, skip) = if is_export { (MAX_EXPORT_ROWS, 0) } else { (limit, (page - 1).saturating_mul(limit)) };
     args.push(Box::new(take));
     args.push(Box::new(skip));
     let refs: Vec<&dyn rusqlite::types::ToSql> = args.iter().map(|a| a.as_ref()).collect();
@@ -486,6 +487,14 @@ mod tests {
         assert_eq!((m["pagination"]["total"].as_i64(), m["pagination"]["totalPages"].as_i64()), (Some(2), Some(2)));
         assert_eq!(call(&mut f, "GET", "/api/inventory/movements", json!(null), &[("type", "bogus")]).unwrap_err().status, 400);
 
+        let pid = f.product.clone();
+        for (k, v) in [("expiry_date", json!("2999-13-45")), ("selling_price", json!(1e300))] {
+            let mut b = json!({"product_id": pid, "batch_number": "Z", "qty_available": 1, "selling_price": 1});
+            b[k] = v;
+            assert_eq!(call(&mut f, "POST", "/api/inventory/batches", b, &[]).unwrap_err().status, 400);
+        }
+        let m = call(&mut f, "GET", "/api/inventory/movements", json!(null), &[("page", "9223372036854775807"), ("limit", "100")]).unwrap();
+        assert_eq!(m["data"].as_array().unwrap().len(), 0);
         let list = call(&mut f, "GET", "/api/inventory/batches", json!(null), &[("in_stock", "true")]).unwrap();
         assert_eq!(list[0]["product"]["category"]["name"], "Tabs");
     }

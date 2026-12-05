@@ -171,7 +171,7 @@ export default function LowStockAlertsPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <Link
-                        href={`/dashboard/inventory/add-stock?product_id=${item._id}`}
+                        href={`/dashboard/inventory/add-stock/?product_id=${item._id}`}
                         className={buttonClasses({ variant: "secondary" })}
                       >
                         <Plus aria-hidden="true" />

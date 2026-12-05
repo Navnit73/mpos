@@ -475,7 +475,7 @@ fn list_invoices(conn: &Connection, req: &Req) -> ApiResult {
     let refs: Vec<&dyn rusqlite::types::ToSql> = args.iter().map(|a| a.as_ref()).collect();
     let total = db::count(conn, &format!("SELECT count(*) FROM sales s WHERE {wh}"), &refs)?;
     args.push(Box::new(limit));
-    args.push(Box::new((page - 1) * limit));
+    args.push(Box::new((page - 1).saturating_mul(limit)));
     let refs: Vec<&dyn rusqlite::types::ToSql> = args.iter().map(|a| a.as_ref()).collect();
     let invoices = db::query_all(
         conn,
@@ -737,6 +737,20 @@ mod tests {
         other["idempotency_key"] = json!("key-12345678");
         assert_eq!(run(&mut f, "POST", "/api/pos/sell", other, &[]).unwrap_err().status, 409);
         assert_eq!(stock(&f), 8.0);
+    }
+
+    #[test]
+    fn hostile_paging_and_long_pdf_text() {
+        let mut f = fx();
+        let long = "W".repeat(300);
+        f.conn.execute("UPDATE products SET name=?", [&long]).unwrap();
+        f.conn.execute("UPDATE store SET business_name=?, address=? WHERE id='local'", [&long, &long]).ok();
+        let sold = json_of({ let b = sell_body(&f, 1.0, 0.0); run(&mut f, "POST", "/api/pos/sell", b, &[]) });
+        // i64::MAX page must not overflow the OFFSET maths
+        let l = json_of(run(&mut f, "GET", "/api/pos/invoices", json!(null), &[("page", "9223372036854775807"), ("limit", "100")]));
+        assert_eq!(l["invoices"].as_array().unwrap().len(), 0);
+        let id = sold["sale_id"].as_str().unwrap();
+        assert!(matches!(run(&mut f, "GET", &format!("/api/pos/invoices/{id}/pdf"), json!(null), &[]).unwrap(), Resp::Binary { .. }));
     }
 
     #[test]

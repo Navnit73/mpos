@@ -2,6 +2,7 @@
 
 // Shared building blocks for the /dashboard/reports/* pages, so every report uses the same design tokens
 // (globals.css / @/lib/design), tabular numerals, and the same loading / error / table / pagination behaviour.
+import { printPage } from "@/lib/download";
 import { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { Calendar, Columns3, Download, Filter, Printer, Search } from "lucide-react";
@@ -284,7 +285,7 @@ export function ReportFilterBar({
           {!isExporting && <Download aria-hidden="true" />}
           {isExporting ? "Exporting..." : "Export CSV"}
         </Button>
-        <Button type="button" variant="ghost" onClick={() => window.print()} disabled={isLoading}>
+        <Button type="button" variant="ghost" onClick={() => void printPage()} disabled={isLoading}>
           <Printer aria-hidden="true" />
           Print
         </Button>

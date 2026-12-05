@@ -1,8 +1,7 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
+import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import axios from "axios";
 import Link from "next/link";
 import { Edit, History } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -11,26 +10,11 @@ import { buttonClasses } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Alert } from "@/components/ui/Alert";
 import { Spinner } from "@/components/ui/Spinner";
+import { useRecord } from "@/hooks/useRecord";
 
 function ViewSupplierPageInner() {
   const id = useSearchParams().get("id") ?? "";
-  const [supplier, setSupplier] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    const fetchSupplier = async () => {
-      try {
-        const res = await axios.get(`/api/suppliers/${id}`);
-        setSupplier(res.data);
-      } catch (err: any) {
-        setError(err.response?.data?.error || "Failed to fetch supplier");
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    if (id) fetchSupplier();
-  }, [id]);
+  const { data: supplier, error, isLoading } = useRecord<any>(id ? `/api/suppliers/${id}` : null, "Failed to fetch supplier");
 
   if (isLoading) {
     return (
@@ -62,7 +46,7 @@ function ViewSupplierPageInner() {
         actions={
           <>
             <Link
-              href={`/dashboard/suppliers/purchase-history?supplierId=${id}`}
+              href={`/dashboard/suppliers/purchase-history/?supplierId=${id}`}
               className={buttonClasses({ variant: "outline" })}
             >
               <History aria-hidden="true" />

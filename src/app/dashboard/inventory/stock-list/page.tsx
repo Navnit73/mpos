@@ -198,6 +198,7 @@ export default function StockListPage() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-3.5 text-ink-48" aria-hidden="true" />
             <Input 
               type="text" 
+              aria-label="Search stock"
               placeholder="Search product, strength, batch #, supplier..." 
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -208,6 +209,7 @@ export default function StockListPage() {
           <div className="flex items-center gap-2">
             <Filter className="size-4 text-ink-48 shrink-0" aria-hidden="true" />
             <Select 
+              aria-label="Filter by category"
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
               className="w-[200px]"

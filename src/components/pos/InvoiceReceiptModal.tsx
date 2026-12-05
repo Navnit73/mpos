@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import axios from "axios";
 import { X, Printer, FileText, ExternalLink, CheckCircle2, RefreshCw } from "lucide-react";
 import { useCurrency } from "@/context/CurrencyContext";
 import { lineAmount } from "@/lib/posMath";
 import { Button } from "@/components/ui/Button";
-import { openBlob } from "@/lib/download";
+import { openBlob, printPage } from "@/lib/download";
 import { Badge } from "@/components/ui/Badge";
 
 interface InvoiceReceiptModalProps {
@@ -18,7 +19,6 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
   const pdfUrl = `/api/pos/invoices/${saleId}/pdf`;
   const jsonUrl = `/api/pos/invoices/${saleId}`;
 
-  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
   const [invoiceData, setInvoiceData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -27,7 +27,6 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
 
   useEffect(() => {
     let isMounted = true;
-    let createdBlobUrl: string | null = null;
     const controller = new AbortController();
 
     // The on-screen receipt only needs the JSON, so it appears immediately...
@@ -51,10 +50,7 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
     axios.get(pdfUrl, { responseType: "blob", signal: controller.signal })
       .then((res) => {
         if (!isMounted) return;
-        const blob = new Blob([res.data], { type: "application/pdf" });
-        createdBlobUrl = URL.createObjectURL(blob);
-        setPdfBlob(blob);
-        setPdfBlobUrl(createdBlobUrl);
+        setPdfBlob(new Blob([res.data], { type: "application/pdf" }));
       })
       .catch((err) => {
         if (!axios.isCancel(err)) console.error("Failed to load receipt PDF", err);
@@ -63,32 +59,20 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
     return () => {
       isMounted = false;
       controller.abort();
-      if (createdBlobUrl) {
-        URL.revokeObjectURL(createdBlobUrl);
-        setPdfBlobUrl(null);
-        setPdfBlob(null); // never print from a revoked URL
-      }
+      setPdfBlob(null);
     };
   }, [saleId, pdfUrl, jsonUrl, attempt]);
 
-  const handlePrint = () => {
-    if (pdfBlobUrl) {
-      const printWindow = window.open(pdfBlobUrl, "_blank");
-      if (printWindow) {
-        printWindow.focus();
-        setTimeout(() => printWindow.print(), 300);
-        return;
-      }
-    }
-    // PDF not ready yet (or popup blocked): print the on-page receipt instead
-    window.print();
+  // Prints the on-page receipt (see the print-only copy below): window.open() on a blob: URL is blocked in the desktop webview
+  const handlePrint = () => void printPage();
+
+  // "Open PDF": a new window if the webview allows one, otherwise save the file
+  const handleOpenPdf = () => {
+    if (!pdfBlob) return;
+    void openBlob(pdfBlob, `receipt_${sale?.invoice_no ?? saleId}.pdf`);
   };
 
   // Keyboard: P prints, Esc / N closes and returns to the next sale (Enter is left alone: it confirms the sale, and a double-tap must not dismiss the receipt)
-  const printRef = useRef(handlePrint);
-  useEffect(() => {
-    printRef.current = handlePrint;
-  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -98,7 +82,7 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
         onClose();
       } else if (key === "p") {
         e.preventDefault();
-        printRef.current();
+        void printPage();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -111,8 +95,9 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
   const customer = invoiceData?.customer;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Sale receipt" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 sm:p-6 overflow-y-auto animate-in fade-in duration-200 print:p-0 print:bg-canvas print:static print:h-auto">
-      <div className="bg-canvas w-full max-w-3xl rounded-lg flex flex-col h-[90vh] max-h-[850px] overflow-hidden print:w-auto print:max-w-none print:h-auto print:rounded-none">
+    <>
+    <div role="dialog" aria-modal="true" aria-label="Sale receipt" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 sm:p-6 overflow-y-auto animate-in fade-in duration-200 print:hidden">
+      <div className="bg-canvas w-full max-w-3xl rounded-lg flex flex-col h-[90vh] max-h-[850px] overflow-hidden">
 
         {/* Modal Header (Hidden on print) */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-divider-soft shrink-0 print:hidden">
@@ -140,7 +125,7 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
             <Button
               variant="outline"
               disabled={!pdfBlob}
-              onClick={() => pdfBlob && openBlob(pdfBlob)}
+              onClick={handleOpenPdf}
             >
               <ExternalLink aria-hidden="true" />
               Open PDF
@@ -158,7 +143,7 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 bg-parchment p-4 sm:p-6 overflow-y-auto flex items-center justify-center relative print:p-0 print:bg-canvas print:overflow-visible">
+        <div className="flex-1 bg-parchment p-4 sm:p-6 overflow-y-auto flex items-center justify-center relative">
           {isLoading ? (
             <div className="flex flex-col items-center justify-center p-12 gap-3" role="status">
               <RefreshCw className="size-8 text-ink-48 animate-spin" aria-hidden="true" />
@@ -172,15 +157,11 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
               </Button>
             </div>
           ) : (
-            <div className="w-full max-w-sm bg-canvas rounded-lg border border-hairline p-2 overflow-y-auto print:hidden">
+            <div className="w-full max-w-sm bg-canvas rounded-lg border border-hairline p-2 overflow-y-auto">
               <HTMLReceiptFallback sale={sale} items={items} tenant={tenant} customer={customer} />
             </div>
           )}
 
-          {/* Printable HTML Element for Direct Window Printing */}
-          <div className="hidden print:block w-full max-w-[80mm] mx-auto bg-canvas text-ink text-fine-print">
-            <HTMLReceiptFallback sale={sale} items={items} tenant={tenant} customer={customer} />
-          </div>
         </div>
 
         {/* Modal Footer (Hidden on print) */}
@@ -200,6 +181,16 @@ export function InvoiceReceiptModal({ saleId, onClose }: InvoiceReceiptModalProp
         </div>
       </div>
     </div>
+
+    {/* Print-only copy: a direct child of <body> so everything else can be hidden while printing (window.print) */}
+    <style>{"@media print { body > *:not(#receipt-print) { display: none !important; } }"}</style>
+    {createPortal(
+      <div id="receipt-print" className="hidden print:block w-full max-w-[80mm] mx-auto bg-canvas text-ink text-fine-print">
+        <HTMLReceiptFallback sale={sale} items={items} tenant={tenant} customer={customer} />
+      </div>,
+      document.body,
+    )}
+    </>
   );
 }
 

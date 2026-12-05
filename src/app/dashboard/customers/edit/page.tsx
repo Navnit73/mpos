@@ -19,6 +19,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Alert } from "@/components/ui/Alert";
 import { Spinner } from "@/components/ui/Spinner";
 import Swal from "@/lib/swal";
+import { useRecord } from "@/hooks/useRecord";
 
 type CustomerFormData = z.infer<typeof customerSchema>;
 
@@ -26,7 +27,6 @@ function EditCustomerPageInner() {
   const router = useRouter();
   const id = useSearchParams().get("id") ?? "";
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const {
@@ -41,34 +41,25 @@ function EditCustomerPageInner() {
     },
   });
 
+  const { data: customer, error: loadError, isLoading: loading } = useRecord<Record<string, unknown>>(id ? `/api/customers/${id}` : null, "Failed to load customer");
+
+  // Optional fields stored as null would fail the zod string schemas (with no visible message), so show them as empty
   useEffect(() => {
-    const fetchCustomer = async () => {
-      try {
-        const res = await axios.get(`/api/customers/${id}`);
-        // Remove strictly internal DB fields from being pushed to the form, though zod ignores them anyway
-        reset(res.data);
-      } catch (err: any) {
-        setError(err.response?.data?.error || "Failed to load customer");
-      } finally {
-        setLoading(false);
-      }
-    };
-    if (id) fetchCustomer();
-  }, [id, reset]);
+    if (customer) reset(Object.fromEntries(Object.entries(customer).map(([k, v]) => [k, v ?? ""])) as CustomerFormData);
+  }, [customer, reset]);
 
   const onSubmit = async (data: CustomerFormData) => {
+    if (isSubmitting) return;
     setIsSubmitting(true);
     setError("");
     try {
       await axios.put(`/api/customers/${id}`, data);
       await Swal.fire('Success', 'Customer updated successfully', 'success');
-      router.refresh();
       router.push(`/dashboard/customers/view/?id=${id}`);
     } catch (err: any) {
       const errorMsg = err.response?.data?.error || "Failed to update customer";
       setError(errorMsg);
       Swal.fire('Error', errorMsg, 'error');
-    } finally {
       setIsSubmitting(false);
     }
   };
@@ -78,6 +69,15 @@ function EditCustomerPageInner() {
       <div className="flex h-[calc(100dvh-2.75rem)] items-center justify-center">
         <Spinner />
       </div>
+    );
+  }
+
+  if (loadError || !customer) {
+    return (
+      <PageShell className="max-w-4xl">
+        <Alert variant="destructive">{loadError || "Customer not found"}</Alert>
+        <Link href="/dashboard/customers" className="text-link text-body">Return to Customers</Link>
+      </PageShell>
     );
   }
 
@@ -167,14 +167,13 @@ function EditCustomerPageInner() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="customer-customer_id">Custom Customer ID</Label>
+              <Label htmlFor="customer-customer_id">Customer ID</Label>
               <Input
                 id="customer-customer_id"
                 {...register("customer_id")}
                 aria-invalid={!!errors.customer_id}
-                placeholder="Leave blank to auto-generate"
-                  readOnly // We usually shouldn't let them edit ID easily or it breaks links if they manually type things, but schema allows it. Actually readOnly is safer so it submits.
-                  className="bg-parchment text-ink-48"
+                readOnly // the ID is fixed once issued
+                className="bg-parchment text-ink-48"
               />
               {errors.customer_id && <p className="text-caption text-destructive">{errors.customer_id.message}</p>}
             </div>

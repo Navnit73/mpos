@@ -7,6 +7,32 @@ use argon2::Argon2;
 use rand::RngCore;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+/// A session unused for this long is dead (sliding window), like the 30-day JWT of the original app.
+const SESSION_IDLE_DAYS: i64 = 30;
+const MAX_FAILURES: u32 = 5;
+const FAILURE_WINDOW: Duration = Duration::from_secs(60);
+
+/// Failed-attempt counters per `kind:email` (5 failures per minute, as the original login rate limit).
+static FAILURES: OnceLock<Mutex<HashMap<String, (u32, Instant)>>> = OnceLock::new();
+
+fn throttled(key: &str) -> bool {
+    let mut m = FAILURES.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    m.retain(|_, (_, t)| t.elapsed() < FAILURE_WINDOW);
+    m.get(key).map_or(false, |(n, _)| *n >= MAX_FAILURES)
+}
+
+fn note_failure(key: &str) {
+    let mut m = FAILURES.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    m.entry(key.to_string()).and_modify(|e| e.0 += 1).or_insert((1, Instant::now()));
+}
+
+fn clear_failures(key: &str) {
+    FAILURES.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()).remove(key);
+}
 
 pub fn hash_password(pw: &str) -> String {
     let salt = SaltString::generate(&mut OsRng);
@@ -48,12 +74,20 @@ pub fn revoke_user_sessions(conn: &Connection, user_id: &str, except_token: Opti
 pub fn resolve_session(conn: &Connection, token: &str) -> Option<SessionUser> {
     let row = db::query_one(
         conn,
-        "SELECT u._id, u.name, u.email, u.role, u.role_id, r.permissions
+        "SELECT u._id, u.name, u.email, u.role, u.role_id, r.permissions, s.last_seen
          FROM sessions s JOIN users u ON u._id = s.user_id LEFT JOIN roles r ON r._id = u.role_id
          WHERE s.token = ?",
         &[&token],
     )
     .ok()??;
+    let idle = row["last_seen"].as_str().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).map(|t| chrono::Utc::now().signed_duration_since(t));
+    if idle.map_or(false, |d| d > chrono::Duration::days(SESSION_IDLE_DAYS)) {
+        let _ = conn.execute("DELETE FROM sessions WHERE token = ?", [token]);
+        return None;
+    }
+    if idle.map_or(true, |d| d > chrono::Duration::hours(1)) {
+        let _ = conn.execute("UPDATE sessions SET last_seen = ? WHERE token = ?", params![util::now_iso(), token]);
+    }
     let permissions: Vec<Permission> = row["permissions"]
         .as_str()
         .and_then(|s| serde_json::from_str::<Vec<Value>>(s).ok())
@@ -141,12 +175,29 @@ fn login(conn: &mut Connection, req: &Req) -> ApiResult {
     if email.is_empty() || password.is_empty() {
         return Err(coded(400, "missing_fields", "Email and password are required"));
     }
+    let key = format!("login:{email}");
+    if throttled(&key) {
+        return Err(coded(429, "rate_limited", "Too many login attempts. Please try again in a minute."));
+    }
     let row: Option<(String, String)> = conn
         .query_row("SELECT _id, password_hash FROM users WHERE email = ?", [&email], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
-    let Some((id, _)) = row.filter(|(_, h)| verify_password(password, h)) else {
+    // Unknown emails burn the same argon2 time so response time doesn't reveal which accounts exist.
+    static DUMMY: OnceLock<String> = OnceLock::new();
+    let valid = match &row {
+        Some((_, h)) => verify_password(password, h),
+        None => {
+            verify_password(password, DUMMY.get_or_init(|| hash_password("not-a-real-password")));
+            false
+        }
+    };
+    let Some((id, _)) = row.filter(|_| valid) else {
+        note_failure(&key);
         return Err(coded(401, "invalid_credentials", "Invalid email or password"));
     };
+    clear_failures(&key);
+    let cutoff = (chrono::Utc::now() - chrono::Duration::days(SESSION_IDLE_DAYS)).format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+    let _ = conn.execute("DELETE FROM sessions WHERE last_seen < ?", [cutoff]);
     let token = issue_session(conn, &id)?;
     let user = resolve_session(conn, &token).ok_or_else(|| ApiError::internal("login", "session vanished"))?;
     audit::log_as(conn, Some(&id), &req.ip, &req.user_agent, "LOGIN", "AUTH", None, None);
@@ -184,6 +235,10 @@ fn reset_password(conn: &mut Connection, req: &Req) -> ApiResult {
         return Err(ApiError::validation("password: Password must be at least 8 characters long"));
     }
     let bad = || ApiError::bad_request("Invalid email or recovery key");
+    let tkey = format!("reset:{email}");
+    if throttled(&tkey) {
+        return Err(coded(429, "rate_limited", "Too many attempts. Please try again in a minute."));
+    }
     let hash: String = conn
         .query_row("SELECT value FROM app_meta WHERE key='recovery_key_hash'", [], |r| r.get(0))
         .optional()?
@@ -193,8 +248,10 @@ fn reset_password(conn: &mut Connection, req: &Req) -> ApiResult {
         .optional()?
         .ok_or_else(bad)?;
     if !verify_password(&key, &hash) {
+        note_failure(&tkey);
         return Err(bad());
     }
+    clear_failures(&tkey);
     let new_key = new_recovery_key();
     let now = util::now_iso();
     conn.execute("UPDATE users SET password_hash=?, password_changed_at=?, updated_at=? WHERE _id=?", params![hash_password(password), now, now, owner])?;
@@ -241,5 +298,28 @@ mod tests {
         assert!(matches!(r, Resp::Json { status: 200, .. }));
         assert!(resolve_session(&conn, &user.token).is_none());
         assert!(handle(&mut conn, &Req::new("POST", "/api/auth/reset-password", json!({"email":"asha@shop.in","recovery_key":recovery,"password":"zzzzzzzz1"}))).unwrap().is_err());
+    }
+
+    #[test]
+    fn login_is_throttled_and_idle_sessions_expire() {
+        let mut conn = db::test_conn();
+        handle(&mut conn, &Req::new("POST", "/api/auth/register", json!({"name":"Asha","email":"throttle@shop.in","password":"supersecret"}))).unwrap().unwrap();
+        let bad = |c: &mut Connection, e: &str| handle(c, &Req::new("POST", "/api/auth/login", json!({"email":e,"password":"wrong-pass"}))).unwrap().unwrap_err();
+        for _ in 0..5 {
+            assert_eq!(bad(&mut conn, "throttle@shop.in").status, 401);
+        }
+        assert_eq!(bad(&mut conn, "throttle@shop.in").status, 429);
+        // even the right password is refused while throttled; other emails are unaffected
+        let r = handle(&mut conn, &Req::new("POST", "/api/auth/login", json!({"email":"throttle@shop.in","password":"supersecret"}))).unwrap().unwrap_err();
+        assert_eq!(r.status, 429);
+        assert_eq!(bad(&mut conn, "nobody@shop.in").status, 401);
+        // 31 idle days kill a session; an active one gets last_seen refreshed
+        let uid: String = conn.query_row("SELECT _id FROM users", [], |r| r.get(0)).unwrap();
+        let tok = issue_session(&conn, &uid).unwrap();
+        assert!(resolve_session(&conn, &tok).is_some());
+        let old = (chrono::Utc::now() - chrono::Duration::days(31)).format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
+        conn.execute("UPDATE sessions SET last_seen=? WHERE token=?", [&old, &tok]).unwrap();
+        assert!(resolve_session(&conn, &tok).is_none());
+        assert_eq!(db::count(&conn, "SELECT count(*) FROM sessions WHERE token=?", &[&tok]).unwrap(), 0);
     }
 }

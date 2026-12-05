@@ -144,7 +144,7 @@ fn update(conn: &mut Connection, req: &Req, spec: &Spec, id: &str) -> ApiResult 
         return Err(ApiError::not_found(format!("{} not found", spec.label)));
     };
     conn.execute(
-        &format!("UPDATE {} SET name=?, {}=?, updated_at=? WHERE _id=?", spec.table, spec.extra),
+        &format!("UPDATE {} SET name=?, {e}=COALESCE(?, {e}), updated_at=? WHERE _id=?", spec.table, e = spec.extra),
         rusqlite::params![name, extra, util::now_iso(), id],
     )
     .map_err(|e| match ApiError::from(e) {
@@ -200,13 +200,15 @@ mod tests {
         assert_eq!(e.message, "Invalid category ID");
         let e = call(&mut conn, put(&"0".repeat(24), "Ok name")).unwrap_err();
         assert_eq!(e.status, 404);
-        call(&mut conn, put(&id, "Capsules")).unwrap();
+        call(&mut conn, Req::new("PUT", &format!("/api/categories/{id}"), json!({ "name": "Capsules", "description": "Hard shell" })).with_session(s.clone())).unwrap();
+        call(&mut conn, put(&id, "Capsules")).unwrap(); // omitted description must not wipe the stored one
+        assert_eq!(db::count(&conn, "SELECT count(*) FROM categories WHERE description='Hard shell'", &[]).unwrap(), 1);
 
         let (_, list) = body(call(&mut conn, Req::new("GET", "/api/categories", json!(null)).with_session(s.clone())));
         assert_eq!(list.as_array().unwrap().len(), 2);
         assert_eq!(list[0]["name"], "Capsules");
         // audit rows written
-        assert_eq!(db::count(&conn, "SELECT count(*) FROM audit_logs WHERE module='PRODUCTS'", &[]).unwrap(), 3);
+        assert_eq!(db::count(&conn, "SELECT count(*) FROM audit_logs WHERE module='PRODUCTS'", &[]).unwrap(), 4);
     }
 
     #[test]
